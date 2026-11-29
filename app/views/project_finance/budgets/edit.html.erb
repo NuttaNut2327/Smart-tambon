@@ -11,7 +11,6 @@
       <%= render "projects/tabs", active: :finance %>
       <% if notice.present? %><p class="cctv-flash notice"><%= notice %></p><% end %>
       <% if alert.present? %><p class="cctv-flash alert"><%= alert %></p><% end %>
-      <% if @budget.simulated? %><p class="cctv-flash notice"><span class="demo-badge">ข้อมูลจำลอง</span> ปีนี้แสดงข้อมูลจำลอง</p><% end %>
 
       <section class="users-card finance-periods">
         <% FiscalYearBudget::PERIODS.each do |key| %>

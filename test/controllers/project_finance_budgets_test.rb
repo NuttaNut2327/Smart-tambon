@@ -118,6 +118,59 @@ class ProjectFinanceBudgetsTest < ActionDispatch::IntegrationTest
     assert_nil FiscalYearBudget.for_organization(@users[:other_admin].organization_key, 2570)&.line("central")&.planned
   end
 
+  test "entry writes go to the real document, never the demo one" do
+    setting = SystemSetting.current
+    visible_before = setting.demo_data_visible
+    setting.update!(demo_data_visible: true)
+    DemoData.visible_flag = true
+    demo = FiscalYearBudget.build_for(organization_key: @users[:staff].organization_key, fiscal_year: 2570, user: @users[:admin])
+    demo.simulated = true
+    demo.line("central").planned = BigDecimal("777")
+    demo.save!
+    assert_equal demo, FiscalYearBudget.for_organization(@users[:staff].organization_key, 2570)
+    demo_revision = demo.reload.revision
+
+    sign_in @users[:staff]
+    get project_finance_edit_budget_path(2570)
+    assert_response :success
+    assert_no_match(/777\.00/, response.body)
+    real = FiscalYearBudget.real_for(@users[:staff].organization_key, 2570)
+    assert real, "GET edit should create the real document"
+    refute real.simulated?
+    version = css_select("input[name=version]").first["value"]
+    patch project_finance_budget_path(2570), params: { version:, values: { plan: { tax: "1000" } } }
+    assert_redirected_to project_finance_edit_budget_path(2570)
+
+    assert_equal BigDecimal("1000"), real.reload.line("tax").planned
+    demo.reload
+    assert_nil demo.line("tax").planned
+    assert_equal BigDecimal("777"), demo.line("central").planned
+    assert_equal demo_revision, demo.revision
+  ensure
+    setting&.update!(demo_data_visible: visible_before)
+    DemoData.visible_flag = nil
+  end
+
+  test "another organization cannot write to this organization's budget" do
+    budget = seed_plan(central: 1000)
+    amendment = FiscalYearBudgetWorkflow.new(budget, @users[:admin]).add_amendment!(
+      kind: "transfer", occurred_on: "2027-01-05", from_category: "central", to_category: "investment", amount: "200"
+    )
+    revision = budget.reload.revision
+    sign_in @users[:other_admin]
+
+    patch project_finance_budget_path(2570), params: { version: revision, values: { plan: { central: "5" } } }
+    delete project_finance_amendment_path(2570, amendment.id.to_s)
+    assert_match "ไม่พบรายการปรับงบ", flash[:alert]
+    post project_finance_period_transition_path(2570, "plan", "approve"), params: { confirmed: "1" }
+
+    budget.reload
+    assert_equal BigDecimal("1000"), budget.line("central").planned
+    assert_equal "draft", budget.period("plan").status
+    assert_equal [amendment.id], budget.amendments.map(&:id)
+    assert_equal revision, budget.revision
+  end
+
   test "system admin is sent to the overview" do
     sign_in @users[:system_admin]
     get project_finance_edit_budget_path(2570)

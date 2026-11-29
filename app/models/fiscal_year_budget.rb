@@ -63,6 +63,22 @@ class FiscalYearBudget
     scope.where(:simulated.ne => true).first || (DemoData.visible? ? scope.where(simulated: true).first : nil)
   end
 
+  # The organization's own (non-demo) document. Entry and every write path use this, never demo data.
+  def self.real_for(organization_key, fiscal_year)
+    where(organization_key: organization_key, fiscal_year: fiscal_year, :simulated.ne => true).first
+  end
+
+  # Returns the real document, creating it if needed. When a concurrent request creates the same
+  # organization-and-year document first, the save fails on uniqueness and that document is returned.
+  def self.find_or_create_real_for!(organization_key:, fiscal_year:, user:)
+    real_for(organization_key, fiscal_year) ||
+      build_for(organization_key: organization_key, fiscal_year: fiscal_year, user: user).tap(&:save!)
+  rescue Mongoid::Errors::Validations, Mongo::Error::OperationFailure => error
+    raise if error.is_a?(Mongo::Error::OperationFailure) && error.code != 11_000
+
+    real_for(organization_key, fiscal_year) || raise
+  end
+
   def self.years_for(organization_key)
     DemoData.filter(where(organization_key: organization_key)).distinct(:fiscal_year).sort.reverse
   end

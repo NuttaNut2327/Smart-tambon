@@ -38,13 +38,18 @@ module ProjectFinance
       @fiscal_year ||= params[:fiscal_year].presence&.to_i || Project.current_fiscal_year
     end
 
-    # Real data wins over demo data. A year with no document yet is built in memory and only saved
-    # when someone who may enter figures opens the entry page (persist: true).
+    # Only the organization's real document, never demo data, so entries survive demo data being
+    # switched off. A year with no document yet is built in memory and only saved when someone who
+    # may enter figures opens the entry page (persist: true).
     def load_budget!(persist: false)
-      @budget = FiscalYearBudget.for_organization(organization_key, fiscal_year) ||
-                FiscalYearBudget.build_for(organization_key: organization_key, fiscal_year: fiscal_year, user: current_user)
       @workflow = nil
-      @budget.save! if persist && @budget.new_record? && workflow.can_edit?("plan")
+      @budget = FiscalYearBudget.real_for(organization_key, fiscal_year) ||
+                FiscalYearBudget.build_for(organization_key: organization_key, fiscal_year: fiscal_year, user: current_user)
+      if persist && @budget.new_record? && workflow.can_edit?("plan")
+        @budget = FiscalYearBudget.find_or_create_real_for!(organization_key: organization_key, fiscal_year: fiscal_year,
+                                                            user: current_user)
+        @workflow = nil
+      end
       @budget
     end
 
