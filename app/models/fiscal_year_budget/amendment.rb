@@ -28,7 +28,10 @@ class FiscalYearBudget
     def transfer_rules
       return unless kind == "transfer"
 
-      errors.add(:from_category, "ต้องระบุหมวดต้นทาง") && return if from_category.blank?
+      if from_category.blank?
+        errors.add(:from_category, "ต้องระบุหมวดต้นทาง")
+        return
+      end
       errors.add(:to_category, "ต้องต่างจากหมวดต้นทาง") if from_category == to_category
       return if FiscalYearBudget::REVENUE_CATEGORIES.key?(from_category) == FiscalYearBudget::REVENUE_CATEGORIES.key?(to_category)
 

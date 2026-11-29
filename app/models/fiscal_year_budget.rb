@@ -43,6 +43,8 @@ class FiscalYearBudget
   validates :organization_key, presence: true
   validates :fiscal_year, numericality: { only_integer: true, greater_than_or_equal_to: 2500, less_than_or_equal_to: 2700 }
   validates :fiscal_year, uniqueness: { scope: %i[organization_key simulated], message: "นี้มีข้อมูลอยู่แล้ว" }
+  validate :lines_and_periods_complete
+  validate :amendment_categories_have_lines
   validate :revised_budgets_not_negative
 
   before_save { self.revision = revision.to_i + 1 }
@@ -78,6 +80,29 @@ class FiscalYearBudget
   end
 
   private
+
+  # Later code relies on exactly one line per category and one period per key.
+  def lines_and_periods_complete
+    check_exactly_once(lines.map(&:category), CATEGORIES.keys, "หมวด")
+    check_exactly_once(periods.map(&:key), PERIODS, "ช่วงเวลา")
+  end
+
+  def check_exactly_once(present, expected, noun)
+    (present.tally.select { |_, count| count > 1 }.keys).each do |key|
+      errors.add(:base, "#{noun} #{CATEGORIES[key] || key} ซ้ำกัน")
+    end
+    (expected - present).each { |key| errors.add(:base, "ไม่มี#{noun} #{CATEGORIES[key] || key}") }
+  end
+
+  def amendment_categories_have_lines
+    amendments.each do |amendment|
+      [amendment.from_category, amendment.to_category].compact_blank.each do |category|
+        next unless CATEGORIES.key?(category) && line(category).nil?
+
+        errors.add(:base, "การปรับงบอ้างหมวด #{CATEGORIES[category]} ที่ไม่มีรายการ")
+      end
+    end
+  end
 
   def revised_budgets_not_negative
     lines.each do |line|

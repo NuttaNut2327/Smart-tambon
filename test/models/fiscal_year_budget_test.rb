@@ -82,6 +82,36 @@ class FiscalYearBudgetTest < ActiveSupport::TestCase
     assert_equal first + 1, budget.reload.revision
   end
 
+  test "a duplicate category line is invalid" do
+    budget = build_budget
+    budget.lines.build(side: "revenue", category: "tax")
+    refute budget.valid?
+    assert_includes budget.errors.full_messages.join, "ภาษีอากร ซ้ำกัน"
+  end
+
+  test "a missing category line is invalid, even when an amendment targets it" do
+    budget = build_budget
+    budget.lines.delete(budget.line("investment"))
+    budget.amendments.build(kind: "supplementary", occurred_on: Date.new(2027, 3, 1), to_category: "investment",
+                            amount: 500, created_by_id: 1, created_by_name: "a")
+    refute budget.valid?
+    assert_includes budget.errors.full_messages.join, "งบลงทุน"
+  end
+
+  test "a duplicate period key is invalid" do
+    budget = build_budget
+    budget.periods.build(key: "q1")
+    refute budget.valid?
+    assert_includes budget.errors.full_messages.join, "q1 ซ้ำกัน"
+  end
+
+  test "a missing period is invalid" do
+    budget = build_budget
+    budget.periods.delete(budget.period("q4"))
+    refute budget.valid?
+    assert_includes budget.errors.full_messages.join, "q4"
+  end
+
   private
 
   def build_budget(simulated: false, fiscal_year: 2570)
