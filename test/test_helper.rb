@@ -5,7 +5,7 @@ require "rails/test_help"
 class ActiveSupport::TestCase
   parallelize(workers: 1)
   setup do
-    [DatasetImportDraftRow, DatasetImportDraft, ImportedDatasetRecord, ImportedDatasetVersion, ImportedDataset].each(&:delete_all)
+    [DatasetImportDraftRow, DatasetImportDraft, ImportedDatasetRecord, ImportedDatasetVersion, ImportedDataset, FiscalYearBudget].each(&:delete_all)
   end
 end
 

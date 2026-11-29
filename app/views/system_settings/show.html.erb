@@ -76,7 +76,7 @@
     <header><span class="material-symbols-outlined">delete_sweep</span><div><h2>ลบข้อมูลสาธิตออกจากระบบ</h2><p>ลบถาวรเฉพาะรายการที่ทำเครื่องหมายเป็นข้อมูลสาธิต ข้อมูลจริงไม่ถูกแตะ สร้างใหม่ได้ด้วยคำสั่ง rake ที่ระบุ</p></div></header>
     <div class="settings-demo-actions">
       <% DemoData::KINDS.each do |key, kind| %>
-        <div><b><%= kind[:label] %></b><small><%= @demo_counts[key] %> รายการ · สร้างใหม่: <code>bin/rails <%= kind[:task] %></code></small>
+        <div><b><%= kind[:label] %></b><small><%= @demo_counts[key] %> รายการ <% if kind[:task] %>· สร้างใหม่: <code>bin/rails <%= kind[:task] %></code><% end %></small>
           <%= button_to "ลบ#{kind[:label]}สาธิต", purge_demo_data_system_settings_path(kind: key), class: "button-link danger", disabled: @demo_counts[key].zero?,
                 form: { data: { purge_confirm: "ลบ#{kind[:label]}ที่เป็นข้อมูลสาธิตทั้งหมด #{@demo_counts[key]} รายการ? ลบแล้วกู้คืนไม่ได้" }, onsubmit: "return confirm(this.dataset.purgeConfirm)" } %>
         </div>

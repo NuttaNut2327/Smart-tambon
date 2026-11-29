@@ -4,7 +4,8 @@
 class DemoData < ActiveSupport::CurrentAttributes
   KINDS = {
     "projects" => { model: "Project", label: "โครงการ", task: "projects:simulate" },
-    "disaster_events" => { model: "DisasterEvent", label: "ประวัติภัยพิบัติ", task: "disasters:simulate" }
+    "disaster_events" => { model: "DisasterEvent", label: "ประวัติภัยพิบัติ", task: "disasters:simulate" },
+    "fiscal_year_budgets" => { model: "FiscalYearBudget", label: "ภาพรวมการเงิน", task: nil }
   }.freeze
 
   attribute :visible_flag
