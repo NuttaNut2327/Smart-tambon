@@ -156,3 +156,24 @@
 .finance-warning{font-size:16px;color:#b7791f;vertical-align:-3px}
 .finance-actions{display:flex;justify-content:flex-end;margin-top:12px}
 .finance-amendment-form{margin-top:16px}
+
+/* Finance overview (projects/finance). Colours come from --theme-* variables. */
+.finance-controls{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin-bottom:12px}
+.finance-years,.finance-modes{display:flex;flex-wrap:wrap;gap:6px}
+.finance-year,.finance-mode{padding:6px 12px;border:1px solid var(--theme-border);border-radius:999px;color:var(--theme-text);font-weight:600;text-decoration:none}
+.finance-year.active,.finance-mode.active{background:var(--theme-primary);border-color:var(--theme-primary);color:var(--theme-surface)}
+.finance-compare-form label{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--theme-muted)}
+.finance-compare-form select{padding:6px 8px;border:1px solid var(--theme-border);border-radius:8px;font:inherit}
+.finance-notes{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.finance-note{padding:4px 10px;border-radius:999px;background:var(--theme-surface-soft);border:1px solid var(--theme-border);color:var(--theme-muted);font-size:13px}
+.finance-note.warn{color:var(--theme-accent);border-color:var(--theme-accent)}
+.finance-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:16px}
+.finance-card{display:grid;gap:4px;padding:16px 18px;border:1px solid var(--theme-border);border-radius:12px;background:var(--theme-surface)}
+.finance-card span{color:var(--theme-muted);font-size:14px}
+.finance-card strong{color:var(--theme-text);font-size:clamp(22px,2vw,30px);line-height:1.2}
+.finance-card small{color:var(--theme-muted);font-size:12px}
+.finance-card .negative,.finance-overview-table .negative{color:var(--theme-danger)}
+.finance-overview-table td small{display:block;color:var(--theme-muted)}
+.finance-bar{width:100%;min-width:80px;height:8px;border-radius:999px;background:var(--theme-border);overflow:hidden}
+.finance-bar span{display:block;height:100%;background:var(--theme-secondary)}
+.finance-overview-table th.compare-col,.finance-overview-table td.compare-col{background:var(--theme-surface-soft);border-left:1px solid var(--theme-border)}
