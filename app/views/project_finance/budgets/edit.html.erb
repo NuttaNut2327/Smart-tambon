@@ -1,0 +1,137 @@
+<% finance_area = current_user.access_area&.name.presence || current_user.subdistrict&.name_th || "ประเทศไทย" %>
+<% editable = FiscalYearBudget::PERIODS.index_with { |key| workflow.can_edit?(key) } %>
+<% category_options = [["รายรับ", FiscalYearBudget::REVENUE_CATEGORIES.map { |key, label| [label, key] }],
+                       ["รายจ่าย", FiscalYearBudget::EXPENSE_CATEGORIES.map { |key, label| [label, key] }]] %>
+<div class="shell dashboard-shell gis-dashboard users-shell cctv-shell project-shell">
+  <%= render "dashboard/sidebar", active_nav: :projects, initial_area: finance_area %>
+  <main class="dashboard-main content">
+    <header class="dashboard-header gis-topbar"><div><p class="topbar-kicker"><%= system_name %></p><span class="breadcrumb"><span id="selection-label"><%= finance_area %></span><b>›</b><span>ภาพรวมการเงิน</span><b>›</b><span>กรอกข้อมูล <%= fiscal_year %></span></span></div><div class="header-avatar"><%= current_user.username.first.upcase %></div></header>
+    <div class="dashboard-content users-page users-workspace">
+      <section class="city-heading users-title-row"><div><p class="page-kicker">ภาพรวมการเงิน</p><h1>กรอกข้อมูลการเงิน ปีงบประมาณ <%= fiscal_year %></h1><p>บันทึกงบตามข้อบัญญัติ ยอดจ่ายจริงรายไตรมาส และการโอนงบระหว่างปี ให้ตรงกับรายงาน e-LAAS</p></div><%= link_to project_finance_overview_path(fiscal_year: fiscal_year), class: "button-link" do %><span class="material-symbols-outlined">monitoring</span>ดูภาพรวม<% end %></section>
+      <%= render "projects/tabs", active: :finance %>
+      <% if notice.present? %><p class="cctv-flash notice"><%= notice %></p><% end %>
+      <% if alert.present? %><p class="cctv-flash alert"><%= alert %></p><% end %>
+      <% if @budget.simulated? %><p class="cctv-flash notice"><span class="demo-badge">ข้อมูลจำลอง</span> ปีนี้แสดงข้อมูลจำลอง</p><% end %>
+
+      <section class="users-card finance-periods">
+        <% FiscalYearBudget::PERIODS.each do |key| %>
+          <% period = @budget.period(key) %>
+          <div class="finance-period <%= period.status %>">
+            <div><b><%= finance_period_label(key) %></b><span class="project-status finance-status-<%= period.status %>"><%= finance_period_status_label(period.status) %></span></div>
+            <% if period.status == "draft" && editable[key] %>
+              <%= form_with url: project_finance_period_transition_path(fiscal_year, key, "submit"), method: :post, class: "finance-period-form" do %>
+                <label><%= check_box_tag :confirmed, "1", false, id: "confirm_submit_#{key}" %>ยอดตรงกับรายงาน e-LAAS</label>
+                <button type="submit" class="button-link">ส่งอนุมัติ <%= finance_period_label(key) %></button>
+              <% end %>
+            <% end %>
+            <% if workflow.can_approve? && period.status != "locked" %>
+              <%= form_with url: project_finance_period_transition_path(fiscal_year, key, "approve"), method: :post, class: "finance-period-form" do %>
+                <label><%= check_box_tag :confirmed, "1", false, id: "confirm_approve_#{key}" %>ยอดตรงกับรายงาน e-LAAS</label>
+                <button type="submit" class="button-link primary">อนุมัติ <%= finance_period_label(key) %></button>
+              <% end %>
+            <% end %>
+            <% if workflow.can_approve? && period.status == "submitted" %>
+              <%= button_to "ตีกลับเป็นร่าง", project_finance_period_transition_path(fiscal_year, key, "return"), method: :post, class: "button-link" %>
+            <% end %>
+            <% if workflow.can_approve? && period.status == "locked" %>
+              <%= form_with url: project_finance_period_transition_path(fiscal_year, key, "unlock"), method: :post, class: "finance-period-form" do %>
+                <%= text_field_tag :reason, nil, placeholder: "เหตุผลที่ปลดล็อก", required: true, id: "unlock_reason_#{key}" %>
+                <button type="submit" class="button-link">ปลดล็อก</button>
+              <% end %>
+            <% end %>
+            <% if period.unlock_reason.present? %><small>ปลดล็อกครั้งล่าสุด: <%= period.unlock_reason %></small><% end %>
+          </div>
+        <% end %>
+      </section>
+
+      <section class="users-card users-list-card">
+        <%= form_with url: project_finance_budget_path(fiscal_year), method: :patch, class: "finance-entry-form" do %>
+          <%= hidden_field_tag :version, @budget.revision, id: nil %>
+          <div class="users-toolbar"><div><h2>งบประมาณและยอดจ่ายจริง</h2><p>ยอดของแต่ละไตรมาสคือยอดของไตรมาสนั้น ไม่ใช่ยอดสะสม หน่วยเป็นบาท</p></div></div>
+          <div class="users-table-wrap"><table class="users-table project-table finance-table">
+            <thead><tr><th>หมวด</th><th class="numeric">ตั้งต้น</th><th class="numeric">ปรับระหว่างปี</th><th class="numeric">งบหลังปรับ</th><% FiscalYearBudget::QUARTERS.each do |quarter| %><th class="numeric"><%= finance_period_label(quarter) %></th><% end %><th class="numeric">สะสม</th><th class="numeric">% แผน</th></tr></thead>
+            <% { revenue: "รายรับ", expense: "รายจ่าย" }.each do |side, side_label| %>
+              <tbody>
+                <tr class="finance-side-row"><th colspan="10"><%= side_label %></th></tr>
+                <% @summary.rows(side).each do |row| %>
+                  <% line = @budget.line(row.category) %>
+                  <tr>
+                    <td><%= row.label %></td>
+                    <td class="numeric"><%= text_field_tag "values[plan][#{row.category}]", finance_input_value(line.planned), inputmode: "decimal", readonly: !editable["plan"], disabled: !editable["plan"], "aria-label": "#{row.label} ตั้งต้น" %></td>
+                    <td class="numeric"><%= finance_signed_amount(row.adjustment) %></td>
+                    <td class="numeric"><%= finance_amount(row.revised) %></td>
+                    <% FiscalYearBudget::QUARTERS.each do |quarter| %>
+                      <td class="numeric"><%= text_field_tag "values[#{quarter}][#{row.category}]", finance_input_value(line.actual(quarter)), inputmode: "decimal", readonly: !editable[quarter], disabled: !editable[quarter], "aria-label": "#{row.label} #{finance_period_label(quarter)}" %></td>
+                    <% end %>
+                    <td class="numeric"><%= finance_amount(row.actual) %></td>
+                    <td class="numeric"><%= finance_percent(row.percent) %><% if row.warning == :slow %> <span class="material-symbols-outlined finance-warning" title="เบิกจ่ายช้ากว่าเป้า">warning</span><% end %></td>
+                  </tr>
+                <% end %>
+                <% totals = @summary.totals(side) %>
+                <tr class="finance-total-row">
+                  <td><b>รวม<%= side_label %></b></td>
+                  <td class="numeric"><b><%= finance_amount(totals[:original]) %></b></td>
+                  <td class="numeric"><b><%= finance_signed_amount(totals[:revised] - totals[:original]) %></b></td>
+                  <td class="numeric"><b><%= finance_amount(totals[:revised]) %></b></td>
+                  <td colspan="4"></td>
+                  <td class="numeric"><b><%= finance_amount(totals[:actual]) %></b></td>
+                  <td></td>
+                </tr>
+              </tbody>
+            <% end %>
+          </table></div>
+          <% if editable.values.any? %>
+            <div class="finance-actions"><button type="submit" class="button-link primary"><span class="material-symbols-outlined">save</span>บันทึก</button></div>
+          <% end %>
+        <% end %>
+      </section>
+
+      <section class="users-card users-list-card">
+        <div class="users-toolbar"><div><h2>การโอนงบ / ข้อบัญญัติเพิ่มเติม</h2><p>โอนงบลดหมวดต้นทางและเพิ่มหมวดปลายทาง ข้อบัญญัติเพิ่มเติมเพิ่มหมวดปลายทาง</p></div><span><%= @budget.amendments.size %> รายการ</span></div>
+        <% amendments = @budget.amendments.sort_by { |amendment| [amendment.occurred_on || Date.new(0), amendment.id.to_s] } %>
+        <% removable = workflow.member? && @budget.period("plan")&.status != "locked" %>
+        <% if amendments.empty? %>
+          <div class="cctv-empty"><span class="material-symbols-outlined">swap_horiz</span><b>ยังไม่มีรายการปรับงบ</b></div>
+        <% else %>
+          <div class="users-table-wrap"><table class="users-table project-table finance-amendments">
+            <thead><tr><th>วันที่</th><th>ประเภท</th><th>จากหมวด</th><th>ไปหมวด</th><th class="numeric">จำนวน (บาท)</th><th>เลขที่อ้างอิง</th><th>หมายเหตุ</th><th>ผู้บันทึก</th><% if removable %><th>จัดการ</th><% end %></tr></thead>
+            <tbody>
+              <% amendments.each do |amendment| %>
+                <tr>
+                  <td><%= amendment.occurred_on&.iso8601 %></td>
+                  <td><%= finance_amendment_kind_label(amendment.kind) %></td>
+                  <td><%= finance_category_label(amendment.from_category) %></td>
+                  <td><%= finance_category_label(amendment.to_category) %></td>
+                  <td class="numeric"><%= finance_amount(amendment.amount) %></td>
+                  <td><%= amendment.reference.presence || "-" %></td>
+                  <td><%= amendment.note.presence || "-" %></td>
+                  <td><%= amendment.created_by_name %></td>
+                  <% if removable %><td class="cctv-actions"><%= button_to "ลบ", project_finance_amendment_path(fiscal_year, amendment.id.to_s), method: :delete, class: "button-link danger", form: { data: { finance_amendment_delete: true } } %></td><% end %>
+                </tr>
+              <% end %>
+            </tbody>
+          </table></div>
+        <% end %>
+        <% if workflow.member? %>
+          <%= form_with url: project_finance_amendments_path(fiscal_year), method: :post, scope: :amendment, class: "project-filters finance-amendment-form" do |form| %>
+            <label>ประเภท<%= form.select :kind, ProjectFinanceHelper::AMENDMENT_KIND_LABELS.map { |key, label| [label, key] } %></label>
+            <label>วันที่<%= form.date_field :occurred_on, required: true %></label>
+            <label>จากหมวด<%= form.select :from_category, grouped_options_for_select(category_options), include_blank: "-" %></label>
+            <label>ไปหมวด<%= form.select :to_category, grouped_options_for_select(category_options) %></label>
+            <label>จำนวนเงิน<%= form.text_field :amount, inputmode: "decimal", required: true %></label>
+            <label>เลขที่อ้างอิง<%= form.text_field :reference, placeholder: "คำสั่ง / ข้อบัญญัติ" %></label>
+            <label>หมายเหตุ<%= form.text_field :note %></label>
+            <button type="submit" class="button-link"><span class="material-symbols-outlined">add</span>เพิ่มรายการ</button>
+          <% end %>
+        <% end %>
+      </section>
+    </div>
+  </main>
+</div>
+<script>
+  document.addEventListener("DOMContentLoaded", () => {
+    document.querySelectorAll("[data-finance-amendment-delete]").forEach(form => form.addEventListener("submit", event => {
+      if (!window.confirm("ต้องการลบรายการปรับงบนี้ใช่หรือไม่?")) event.preventDefault();
+    }));
+  });
+</script>

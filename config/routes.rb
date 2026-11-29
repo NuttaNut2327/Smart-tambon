@@ -173,6 +173,20 @@ Rails.application.routes.draw do
       post :acknowledge
     end
   end
+  scope "projects/finance", module: :project_finance, as: :project_finance do
+    get "", to: "overviews#show", as: :overview
+    constraints fiscal_year: /\d{4}/ do
+      get ":fiscal_year/edit", to: "budgets#edit", as: :edit_budget
+      patch ":fiscal_year", to: "budgets#update", as: :budget
+      post ":fiscal_year/periods/:period/:transition", to: "periods#create", as: :period_transition,
+           constraints: { period: /plan|q[1-4]/, transition: /submit|approve|unlock|return/ }
+      post ":fiscal_year/amendments", to: "amendments#create", as: :amendments
+      delete ":fiscal_year/amendments/:id", to: "amendments#destroy", as: :amendment
+      post ":fiscal_year/periods/:period/attachments", to: "attachments#create", as: :attachments, constraints: { period: /plan|q[1-4]/ }
+      get ":fiscal_year/attachments/:id", to: "attachments#show", as: :attachment
+      delete ":fiscal_year/attachments/:id", to: "attachments#destroy"
+    end
+  end
   resources :projects, except: :show do
     get "photos/:photo_id(/:variant)", action: :photo, on: :member, as: :photo, constraints: { variant: /thumb/ }
   end

@@ -6,6 +6,7 @@
     <header class="dashboard-header gis-topbar"><div><p class="topbar-kicker"><%= system_name %></p><span class="breadcrumb"><span id="selection-label"><%= project_area %></span><b>›</b><span>โครงการ</span></span></div><div class="header-avatar"><%= current_user.username.first.upcase %></div></header>
     <div class="dashboard-content users-page users-workspace">
       <section class="city-heading users-title-row"><div><p class="page-kicker">โครงการพัฒนาพื้นที่</p><h1>โครงการ</h1><p>บันทึกโครงการ งบประมาณ หน่วยงาน และสถานะ เพื่อแสดงบนแผนที่</p></div><%= link_to new_project_path, class: "button-link primary" do %><span class="material-symbols-outlined">add</span>เพิ่มโครงการ<% end %></section>
+      <%= render "projects/tabs", active: :projects %>
       <% if notice.present? %><p class="cctv-flash notice"><%= notice %></p><% end %>
       <% if alert.present? %><p class="cctv-flash alert"><%= alert %></p><% end %>
       <section class="users-card users-list-card">

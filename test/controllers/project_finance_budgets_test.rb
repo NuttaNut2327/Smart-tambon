@@ -1,0 +1,158 @@
+require "test_helper"
+require_relative "../support/finance_fixtures"
+
+class ProjectFinanceBudgetsTest < ActionDispatch::IntegrationTest
+  include FinanceFixtures
+
+  setup { @users = finance_org }
+  teardown { cleanup_finance_org(@users) }
+
+  test "staff saves figures with commas and sees them again" do
+    sign_in @users[:staff]
+    get project_finance_edit_budget_path(2570)
+    assert_response :success
+    version = css_select("input[name=version]").first["value"]
+    patch project_finance_budget_path(2570), params: { version:, values: { plan: { tax: "1,500,000.50" } } }
+    assert_redirected_to project_finance_edit_budget_path(2570)
+    assert_equal BigDecimal("1500000.5"), FiscalYearBudget.for_organization(@users[:staff].organization_key, 2570).line("tax").planned
+    follow_redirect!
+    assert_select "input[name='values[plan][tax]'][value='1500000.50']"
+  end
+
+  test "stale form is rejected instead of overwriting" do
+    sign_in @users[:staff]
+    get project_finance_edit_budget_path(2570)
+    stale = css_select("input[name=version]").first["value"]
+    patch project_finance_budget_path(2570), params: { version: stale, values: { plan: { tax: "1" } } }
+    patch project_finance_budget_path(2570), params: { version: stale, values: { plan: { tax: "2" } } }
+    assert_match "ข้อมูลถูกแก้โดยผู้อื่น", flash[:alert]
+    assert_equal 1, FiscalYearBudget.last.line("tax").planned.to_i
+  end
+
+  test "crafted patch to a locked quarter leaves it unchanged" do
+    budget = locked_q1_budget(central: 100)
+    sign_in @users[:admin]
+    patch project_finance_budget_path(2570), params: { version: budget.reload.revision, values: { q1: { central: "999" } } }
+    assert_equal 100, budget.reload.line("central").actual("q1").to_i
+    assert_match "Q1", flash[:alert]
+  end
+
+  test "locked quarter inputs are read-only on the entry page" do
+    locked_q1_budget(central: 100)
+    sign_in @users[:admin]
+    get project_finance_edit_budget_path(2570)
+    assert_select "input[name='values[q1][central]'][readonly]"
+    assert_select "input[name='values[q2][central]']:not([readonly])"
+  end
+
+  test "entry page offers period actions and the amendment form" do
+    seed_q1(central: 100)
+    sign_in @users[:admin]
+    get project_finance_edit_budget_path(2570)
+    assert_select "form[action='#{project_finance_period_transition_path(2570, 'q1', 'approve')}'] input[name=confirmed]"
+    assert_select "select[name='amendment[from_category]'] optgroup", 2
+    assert_select "input[name='amendment[amount]'][inputmode=decimal]"
+  end
+
+  test "admin approves q1 via transition route" do
+    sign_in @users[:admin]
+    seed_q1(central: 100)
+    post project_finance_period_transition_path(2570, "q1", "approve"), params: { confirmed: "1" }
+    assert_redirected_to project_finance_edit_budget_path(2570)
+    assert_equal "locked", FiscalYearBudget.last.period("q1").status
+  end
+
+  test "approval without the e-LAAS confirmation is denied with the workflow message" do
+    sign_in @users[:admin]
+    seed_q1(central: 100)
+    post project_finance_period_transition_path(2570, "q1", "approve")
+    assert_redirected_to project_finance_edit_budget_path(2570)
+    assert_match "e-LAAS", flash[:alert]
+    assert_equal "draft", FiscalYearBudget.last.period("q1").status
+  end
+
+  test "admin unlocks with a reason and returns a submitted period to draft" do
+    budget = locked_q1_budget(central: 100)
+    sign_in @users[:admin]
+    post project_finance_period_transition_path(2570, "q1", "unlock"), params: { reason: "แก้ยอดตามรายงานใหม่" }
+    assert_equal "draft", budget.reload.period("q1").status
+    FiscalYearBudgetWorkflow.new(budget.reload, @users[:staff]).submit!("q1", confirmed: true)
+    post project_finance_period_transition_path(2570, "q1", "return")
+    assert_equal "draft", budget.reload.period("q1").status
+  end
+
+  test "staff cannot approve" do
+    sign_in @users[:staff]
+    seed_q1(central: 100)
+    post project_finance_period_transition_path(2570, "q1", "approve"), params: { confirmed: "1" }
+    assert flash[:alert].present?
+    assert_equal "draft", FiscalYearBudget.last.period("q1").status
+  end
+
+  test "adding a transfer amendment" do
+    sign_in @users[:staff]
+    seed_plan(central: 1000)
+    post project_finance_amendments_path(2570), params: { amendment: { kind: "transfer", occurred_on: "2027-01-05",
+         from_category: "central", to_category: "investment", amount: "200", reference: "คำสั่ง 12/2570" } }
+    assert_redirected_to project_finance_edit_budget_path(2570)
+    assert_equal 1, FiscalYearBudget.last.amendments.size
+  end
+
+  test "removing an amendment" do
+    budget = seed_plan(central: 1000)
+    amendment = FiscalYearBudgetWorkflow.new(budget, @users[:admin]).add_amendment!(
+      kind: "transfer", occurred_on: "2027-01-05", from_category: "central", to_category: "investment", amount: "200"
+    )
+    sign_in @users[:staff]
+    delete project_finance_amendment_path(2570, amendment.id.to_s)
+    assert_redirected_to project_finance_edit_budget_path(2570)
+    assert_empty budget.reload.amendments
+  end
+
+  test "other organization cannot open the entry page of this one" do
+    seed_plan(central: 1000)
+    sign_in @users[:other_admin]
+    get project_finance_edit_budget_path(2570)
+    assert_response :success
+    assert_no_match(/1,?000\.00/, response.body)
+    assert_nil FiscalYearBudget.for_organization(@users[:other_admin].organization_key, 2570)&.line("central")&.planned
+  end
+
+  test "system admin is sent to the overview" do
+    sign_in @users[:system_admin]
+    get project_finance_edit_budget_path(2570)
+    assert_redirected_to project_finance_overview_path
+  end
+
+  test "user without an organization key is redirected" do
+    @users[:staff].update_column(:organization_key, "")
+    sign_in @users[:staff]
+    get project_finance_edit_budget_path(2570)
+    assert_redirected_to projects_path
+    assert flash[:alert].present?
+  end
+
+  test "projects page shows the finance tab" do
+    sign_in @users[:staff]
+    get projects_path
+    assert_select "a[href='#{project_finance_overview_path}']", text: /ภาพรวมการเงิน/
+  end
+
+  private
+
+  def new_budget
+    FiscalYearBudget.build_for(organization_key: @users[:admin].organization_key, fiscal_year: 2570, user: @users[:admin]).tap(&:save!)
+  end
+
+  def seed_plan(central:)
+    new_budget.tap { |budget| FiscalYearBudgetWorkflow.new(budget, @users[:admin]).update_values!("plan" => { "central" => central.to_s }) }
+  end
+
+  def seed_q1(central:)
+    new_budget.tap { |budget| FiscalYearBudgetWorkflow.new(budget, @users[:admin]).update_values!("q1" => { "central" => central.to_s }) }
+  end
+
+  def locked_q1_budget(central:)
+    seed_q1(central:).tap { |budget| FiscalYearBudgetWorkflow.new(budget, @users[:admin]).approve!("q1", confirmed: true) }
+  end
+end
