@@ -70,19 +70,93 @@ class FiscalYearBudgetSankeyTest < ActiveSupport::TestCase
     assert_operator incoming, :<, total.amount
   end
 
-  test "nodes stay inside the chart and columns keep an 8px gap" do
+  test "nodes stay inside the padded plot region and columns keep an 8px gap" do
     s = sankey(revenue: { "tax" => 10_000_000, "shared_tax" => 20_000_000, "general_grant" => 30_000_000 },
                expense: FiscalYearBudget::EXPENSE_CATEGORIES.keys.index_with { 8_000_000 })
     assert_equal 760, s.width
     assert_equal 380, s.height
-    s.nodes.each do |node|
-      assert_operator node.y, :>=, 0
-      assert_operator node.y + node.height, :<=, s.height
-      assert_operator node.x, :>, 0
-    end
+    assert_inside_plot(s)
     s.nodes.group_by(&:column).each_value do |column|
       column.each_cons(2) { |a, b| assert_in_delta 8, b.y - (a.y + a.height), 0.001 }
     end
+  end
+
+  test "a near-balanced deficit with three revenue nodes stays inside the plot" do
+    # Top-aligning column 0 to total plus two 8px gaps used to overflow the bottom padding here.
+    s = sankey(revenue: { "tax" => 33_000_000, "shared_tax" => 33_000_000, "general_grant" => 33_000_000 },
+               expense: { "central" => 40_000_000, "personnel" => 30_000_000, "investment" => 30_000_000 })
+    assert s.deficit.positive?
+    assert_inside_plot(s)
+  end
+
+  test "many tiny nodes still fit the plot with their 2px minimum and 8px gaps" do
+    s = sankey(revenue: { "tax" => 1, "shared_tax" => 1, "general_grant" => 100_000_000 },
+               expense: FiscalYearBudget::EXPENSE_CATEGORIES.keys.index_with { 1 }.merge("subsidy" => 50_000_000))
+    assert_inside_plot(s)
+  end
+
+  test "each link is amount times scale thick" do
+    s = sankey(revenue: { "tax" => 12_000_000, "shared_tax" => 30_000_000, "general_grant" => 18_000_000 },
+               expense: { "central" => 25_000_000, "personnel" => 20_000_000, "investment" => 5_000_000 })
+    assert_operator s.scale, :>, 0
+    s.links.each { |link| assert_in_delta link.amount.to_f * s.scale, link.thickness, 0.001, "#{link.from} → #{link.to}" }
+  end
+
+  test "in a surplus incoming and outgoing ribbons each fill the total node exactly" do
+    s = sankey(revenue: { "tax" => 12_000_000, "shared_tax" => 30_000_000, "general_grant" => 18_000_000 },
+               expense: { "central" => 25_000_000, "personnel" => 20_000_000, "investment" => 5_000_000 })
+    total = s.node("total")
+    assert_in_delta total.height, s.links.select { _1.to == "total" }.sum(&:thickness), 0.001
+    assert_in_delta total.height, s.links.select { _1.from == "total" }.sum(&:thickness), 0.001
+    ins = s.links.select { _1.to == "total" }
+    assert_in_delta total.y, ins.first.target_y, 0.001
+    assert_in_delta total.y + total.height, ins.last.target_y + ins.last.thickness, 0.001
+  end
+
+  test "in a deficit incoming ribbons fill only the revenue share of total" do
+    s = sankey(revenue: { "tax" => 30_000_000, "shared_tax" => 20_000_000 }, expense: { "central" => 50_000_000, "personnel" => 30_000_000 })
+    total = s.node("total")
+    assert_in_delta 50.0 / 80 * total.height, s.links.select { _1.to == "total" }.sum(&:thickness), 0.001
+    assert_in_delta total.height, s.links.select { _1.from == "total" }.sum(&:thickness), 0.001
+  end
+
+  test "both ends of every ribbon sit inside their source and target nodes and match the path" do
+    [sankey(revenue: { "tax" => 12_000_000, "shared_tax" => 30_000_000, "general_grant" => 18_000_000 },
+            expense: { "central" => 25_000_000, "personnel" => 20_000_000, "subsidy" => 1 }),
+     sankey(revenue: { "tax" => 30_000_000, "shared_tax" => 20_000_000 }, expense: { "central" => 80_000_000 })].each do |s|
+      s.links.each do |link|
+        source = s.node(link.from)
+        target = s.node(link.to)
+        assert_range_inside source, link.source_y, link.thickness, "source of #{link.from} → #{link.to}"
+        assert_range_inside target, link.target_y, link.thickness, "target of #{link.from} → #{link.to}"
+        numbers = link.path.scan(/-?\d+(?:\.\d+)?/).map(&:to_f)
+        x0, sy, _, _, _, _, x1, ty, _, ty_bottom = numbers
+        assert_in_delta source.x + FiscalYearBudgetSankey::NODE_WIDTH, x0, 0.01
+        assert_in_delta target.x, x1, 0.01
+        assert_in_delta link.source_y, sy, 0.01
+        assert_in_delta link.target_y, ty, 0.01
+        assert_in_delta link.target_y + link.thickness, ty_bottom, 0.01
+        assert_in_delta link.source_y + link.thickness, numbers[-1], 0.01
+      end
+      s.links.select { _1.from == "total" }.each { |link| assert_in_delta s.node(link.to).y, link.target_y, 0.001 }
+      s.links.select { _1.to == "total" }.each { |link| assert_in_delta s.node(link.from).y, link.source_y, 0.001 }
+    end
+  end
+
+  test "label positions stay inside the plot and keep line spacing in a crowded column" do
+    s = sankey(revenue: { "tax" => 1, "shared_tax" => 1, "general_grant" => 100_000_000 },
+               expense: { "central" => 100_000_000, "personnel" => 1, "operations" => 1, "investment" => 1, "other_expense" => 1, "subsidy" => 1 })
+    [0, 2].each do |column|
+      positions = s.label_positions(column)
+      assert_equal s.nodes.select { _1.column == column }.map(&:key), positions.keys
+      positions.each_value do |y|
+        assert_operator y, :>=, FiscalYearBudgetSankey::PAD_TOP
+        assert_operator y, :<=, s.height - FiscalYearBudgetSankey::PAD_BOTTOM
+      end
+      positions.values.each_cons(2) { |a, b| assert_operator b - a, :>=, FiscalYearBudgetSankey::LABEL_LINE - 0.001 }
+    end
+    # The last expense label was pushed up from below the plot, not left hanging past the bottom padding.
+    assert_in_delta s.height - FiscalYearBudgetSankey::PAD_BOTTOM, s.label_positions(2)["subsidy"], 0.001
   end
 
   test "link paths are closed ribbons from the source node edge to the target node edge" do
@@ -94,6 +168,20 @@ class FiscalYearBudgetSankeyTest < ActiveSupport::TestCase
   end
 
   private
+
+  def assert_inside_plot(s)
+    s.nodes.each do |node|
+      assert_operator node.y, :>=, FiscalYearBudgetSankey::PAD_TOP - 0.001, node.key
+      assert_operator node.y + node.height, :<=, s.height - FiscalYearBudgetSankey::PAD_BOTTOM + 0.001, node.key
+      assert_operator node.x, :>=, FiscalYearBudgetSankey::PAD_LEFT, node.key
+      assert_operator node.x + FiscalYearBudgetSankey::NODE_WIDTH, :<=, s.width - FiscalYearBudgetSankey::PAD_RIGHT, node.key
+    end
+  end
+
+  def assert_range_inside(node, top, thickness, message)
+    assert_operator top, :>=, node.y - 0.001, message
+    assert_operator top + thickness, :<=, node.y + node.height + 0.001, message
+  end
 
   def sankey(revenue:, expense:, mode: :planned)
     FiscalYearBudgetSankey.new(summary(budget_with(planned: revenue.merge(expense))), mode: mode)
