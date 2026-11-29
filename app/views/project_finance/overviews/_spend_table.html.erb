@@ -4,7 +4,7 @@
   <div class="users-toolbar"><div><h2>ผลการใช้จ่ายรายหมวด</h2><p>หน่วยเป็นบาท · % คือยอดจ่ายจริงต่องบหลังปรับ</p></div></div>
   <div class="users-table-wrap"><table class="users-table project-table finance-table finance-overview-table">
     <thead><tr>
-      <th>หมวด</th><th class="numeric">ตั้งต้น</th><th class="numeric">หลังปรับ</th><th class="numeric">จ่ายจริง</th><th>%</th><th>สถานะ</th>
+      <th>หมวด</th><th class="numeric">ตั้งต้น</th><th class="numeric">หลังปรับ</th><th class="numeric">จ่ายจริง</th><th>%</th><th>เบิกจ่ายช้า</th>
       <% if summary.compare? %><th class="numeric compare-col">จ่ายจริง <%= compare_year %></th><th class="numeric compare-col">ส่วนต่าง</th><% end %>
     </tr></thead>
     <% { revenue: "รายรับ", expense: "รายจ่าย" }.each do |side, side_label| %>

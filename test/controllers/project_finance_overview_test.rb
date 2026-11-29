@@ -70,25 +70,68 @@ class ProjectFinanceOverviewTest < ActionDispatch::IntegrationTest
     assert_select "a.finance-mode.active", text: /ตามข้อบัญญัติ/
   end
 
-  test "actual mode shows actual totals and negative balance is red" do
-    seed_year(2570, planned: { "tax" => 100 }, q1: { "central" => 300 })
-    sign_in @users[:staff]
-    get project_finance_overview_path(fiscal_year: 2570, mode: "actual")
-    assert_select "a.finance-mode.active", text: /จ่ายจริง/
-    assert_select ".finance-card .negative"
-  end
-
-  test "amendments are noted on the planned cards and the change percent needs compare" do
-    budget = seed_year(2570, planned: { "central" => 1000 })
+  test "planned cards show revised totals with the original and adjustment note; actual cards show actuals" do
+    budget = seed_year(2570, planned: { "tax" => 5000, "central" => 1000 }, q1: { "central" => 300, "tax" => 700 })
     FiscalYearBudgetWorkflow.new(budget, @users[:admin]).add_amendment!(
-      kind: "transfer", occurred_on: "2027-01-05", from_category: "central", to_category: "investment", amount: "200"
+      kind: "supplementary", occurred_on: "2027-01-05", to_category: "investment", amount: "250"
     )
     sign_in @users[:staff]
     get project_finance_overview_path(fiscal_year: 2570)
-    assert_no_match "% เปลี่ยนแปลง", response.body
+    assert_select "a.finance-mode.active", text: /ตามข้อบัญญัติ/
+    assert_equal "รายจ่าย 1,250.00 ตั้งต้น 1,000.00 · ปรับ +250.00", card_text("รายจ่าย")
+    assert_equal "รายรับ 5,000.00", card_text("รายรับ")
+    assert_match(/^คงเหลือ 3,750\.00/, card_text("คงเหลือ"))
+    assert_select "td.numeric", text: "1,250.00"
+
+    get project_finance_overview_path(fiscal_year: 2570, mode: "actual")
+    assert_select "a.finance-mode.active", text: /จ่ายจริง/
+    assert_equal "รายจ่าย 300.00", card_text("รายจ่าย")
+    assert_equal "รายรับ 700.00", card_text("รายรับ")
+    assert_match(/^คงเหลือ 400\.00/, card_text("คงเหลือ"))
+    assert_select ".finance-card .negative", count: 0
+  end
+
+  test "negative actual balance is red" do
+    seed_year(2570, planned: { "tax" => 100 }, q1: { "central" => 300 })
+    sign_in @users[:staff]
+    get project_finance_overview_path(fiscal_year: 2570, mode: "actual")
+    assert_select ".finance-card .negative", text: /300\.00/
+  end
+
+  test "change percent card needs compare" do
+    seed_year(2570, planned: { "central" => 1000 }, q1: { "central" => 300 })
     seed_year(2569, q4: { "central" => 200 })
+    sign_in @users[:staff]
+    get project_finance_overview_path(fiscal_year: 2570)
+    assert_no_match "% เปลี่ยนแปลง", response.body
     get project_finance_overview_path(fiscal_year: 2570, compare: 2569)
-    assert_match "% เปลี่ยนแปลง", response.body
+    assert_equal "% เปลี่ยนแปลง +50.0% รายจ่ายจริงเทียบปี 2569", card_text("% เปลี่ยนแปลง")
+  end
+
+  test "slow spending row gets the warning and others do not" do
+    seed_year(2570, planned: { "investment" => 1000, "central" => 1000 }, q1: { "investment" => 100, "central" => 900 })
+    sign_in @users[:staff]
+    travel_to Date.new(2027, 1, 15) do
+      get project_finance_overview_path(fiscal_year: 2570)
+    end
+    assert_select "th", text: "เบิกจ่ายช้า"
+    assert_select "tr", text: /งบลงทุน.*เบิกจ่ายช้า/m do |rows|
+      assert_equal 1, rows.size
+    end
+    assert_select "tr", text: /งบกลาง.*เบิกจ่ายช้า/m, count: 0
+    assert_select "tr", text: /งบกลาง.*900\.00.*90\.0%/m
+  end
+
+  test "another organization's compare year is ignored" do
+    seed_year(2569, planned: { "central" => 987_654 }, q4: { "central" => 987_654 })
+    other = @users[:other_admin]
+    budget = FiscalYearBudget.build_for(organization_key: other.organization_key, fiscal_year: 2570, user: other).tap(&:save!)
+    FiscalYearBudgetWorkflow.new(budget, other).update_values!("plan" => { "central" => "10" })
+    sign_in other
+    get project_finance_overview_path(fiscal_year: 2570, compare: 2569)
+    assert_response :success
+    assert_select "th.compare-col", count: 0
+    assert_no_match "987,654", response.body
   end
 
   test "missing quarters are labelled" do
@@ -99,6 +142,11 @@ class ProjectFinanceOverviewTest < ActionDispatch::IntegrationTest
   end
 
   private
+
+  def card_text(label)
+    card = css_select(".finance-card").find { |node| node.at_css("span").text == label }
+    card.element_children.map(&:text).join(" ").squish
+  end
 
   def seed_year(year, planned: {}, **quarters)
     budget = FiscalYearBudget.build_for(organization_key: @users[:admin].organization_key, fiscal_year: year, user: @users[:admin])
