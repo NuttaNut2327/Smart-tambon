@@ -44,14 +44,16 @@ class FiscalYearBudgetWorkflow
     require_entry_role!
     parsed = parse_values(values)
     skipped = []
+    changed = false
     parsed.each do |period_key, amounts|
       unless can_edit?(period_key)
         skipped << period_key
         next
       end
-      apply_amounts(period_key, amounts)
+      changed |= apply_amounts(period_key, amounts)
     end
-    persist!
+    # A no-op must not save: saving bumps revision and would cause false optimistic-lock conflicts.
+    persist! if changed
     skipped
   end
 
@@ -133,9 +135,11 @@ class FiscalYearBudgetWorkflow
     ensure_removal_keeps_budgets_valid!(amendment)
     log("remove_amendment", category: amendment.to_category, field: "amount", from: amendment.amount,
                             note: [amendment.kind, amendment.from_category, amendment.reference].compact_blank.join(" "))
-    # The embedded delete is written immediately; save! then records the log entry and bumps revision.
-    budget.amendments.delete(amendment)
+    # Embedded delete/replace on a persisted parent would write immediately, outside save!. Writing the
+    # attribute array instead is deferred, so the single save! below removes it, logs it and bumps revision.
+    budget[:amendments] = budget.attributes["amendments"].reject { |attributes| attributes["_id"] == amendment.id }
     persist!
+    budget.reload
   end
 
   private
@@ -181,11 +185,21 @@ class FiscalYearBudgetWorkflow
 
   # Blank means "not entered" (nil). Commas and spaces are stripped.
   def parse_amount(raw, name)
-    text = raw.is_a?(Numeric) ? raw.to_s("F") : raw.to_s.gsub(/[,\s]/, "")
+    return parse_numeric(raw, name) if raw.is_a?(Numeric)
+
+    text = raw.to_s.gsub(/[,\s]/, "")
     return nil if text.empty?
     raise Denied, "ตัวเลขไม่ถูกต้อง: #{name}" unless NUMBER_FORMAT.match?(text)
 
     BigDecimal(text)
+  end
+
+  def parse_numeric(raw, name)
+    raise Denied, "ตัวเลขไม่ถูกต้อง: #{name}" unless raw.is_a?(Integer) || raw.to_d.finite?
+
+    raw.is_a?(Integer) ? BigDecimal(raw) : BigDecimal(raw.to_s)
+  rescue ArgumentError, TypeError, FloatDomainError
+    raise Denied, "ตัวเลขไม่ถูกต้อง: #{name}"
   end
 
   def parse_date(raw)
@@ -209,6 +223,7 @@ class FiscalYearBudgetWorkflow
       changed = true
     end
     budget.period(period_key).last_edited_by_id = user.id if changed
+    changed
   end
 
   def log(action, period: nil, category: nil, field: nil, from: nil, to: nil, note: nil)
@@ -216,14 +231,25 @@ class FiscalYearBudgetWorkflow
                                 category: category, field: field, from: from, to: to, note: note)
   end
 
-  # Dry run on the in-memory list so a failing removal never reaches the database.
+  # Checks revised budgets without the amendment, leaving the association untouched.
   def ensure_removal_keeps_budgets_valid!(amendment)
-    list = budget.amendments._target
-    list.delete(amendment)
-    valid = budget.valid?
-    messages = error_messages unless valid
-    list << amendment
-    raise Denied, messages.join(", ") unless valid
+    remaining = budget.amendments.reject { |candidate| candidate.equal?(amendment) }
+    messages = budget.lines.filter_map do |line|
+      next unless FiscalYearBudget::CATEGORIES.key?(line.category)
+      next if line.planned.to_d + delta_for(remaining, line.category) >= 0
+
+      "งบหลังปรับของ#{FiscalYearBudget::CATEGORIES[line.category]}ติดลบไม่ได้"
+    end
+    raise Denied, messages.join(", ") if messages.any?
+  end
+
+  # Mirrors FiscalYearBudget#amendment_delta for an arbitrary amendment list.
+  def delta_for(amendments, category)
+    amendments.sum(BigDecimal("0")) do |amendment|
+      delta = amendment.to_category == category ? amendment.amount.to_d : BigDecimal("0")
+      delta -= amendment.amount.to_d if amendment.kind == "transfer" && amendment.from_category == category
+      delta
+    end
   end
 
   def persist!

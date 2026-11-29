@@ -180,4 +180,40 @@ class FiscalYearBudgetWorkflowTest < ActiveSupport::TestCase
     assert_includes entries, ["approve", "q1", nil]
     assert_includes entries, ["unlock", "q1", "เหตุผล"]
   end
+
+  test "numeric JSON input is accepted for values and amendments" do
+    wf = workflow(:admin)
+    wf.update_values!("plan" => { "tax" => 100, "fees" => 1.5, "misc_income" => BigDecimal("2.25"), "central" => 1000 })
+    line = @budget.reload.line("tax")
+    assert_equal BigDecimal("100"), line.planned
+    assert_equal BigDecimal("1.5"), @budget.line("fees").planned
+    assert_equal BigDecimal("2.25"), @budget.line("misc_income").planned
+    amendment = workflow(:admin).add_amendment!(kind: "supplementary", occurred_on: "2027-01-05", to_category: "tax", amount: 1.5)
+    assert_equal BigDecimal("1.5"), amendment.amount
+    assert_raises(FiscalYearBudgetWorkflow::Denied) { wf.update_values!("plan" => { "tax" => Float::NAN }) }
+  end
+
+  test "no-op update_values leaves revision unchanged" do
+    workflow(:admin).update_values!("plan" => { "tax" => "5" })
+    revision = @budget.reload.revision
+    workflow(:admin).update_values!("plan" => { "tax" => "5.0" })
+    assert_equal revision, @budget.reload.revision
+    workflow(:admin).tap { _1.update_values!("q1" => { "central" => "1" }) }.approve!("q1", confirmed: true)
+    revision = @budget.reload.revision
+    assert_equal ["q1"], workflow(:staff).update_values!("q1" => { "central" => "2" })
+    assert_equal revision, @budget.reload.revision
+  end
+
+  test "a failed removal save leaves the amendment in the database" do
+    wf = workflow(:admin)
+    wf.update_values!("plan" => { "central" => "1000" })
+    amendment = wf.add_amendment!(kind: "supplementary", occurred_on: "2027-01-05", to_category: "tax", amount: "5")
+    revision = @budget.reload.revision
+    failing = workflow(:admin)
+    failing.budget.define_singleton_method(:save!) { |*| raise Mongoid::Errors::Validations.new(self) }
+    assert_raises(FiscalYearBudgetWorkflow::Denied) { failing.remove_amendment!(amendment.id) }
+    @budget.reload
+    assert_equal 1, @budget.amendments.size
+    assert_equal revision, @budget.revision
+  end
 end
