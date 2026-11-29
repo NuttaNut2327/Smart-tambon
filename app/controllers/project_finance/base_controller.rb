@@ -3,6 +3,8 @@
 # FiscalYearBudgetWorkflow; these controllers only translate requests and redirects.
 module ProjectFinance
   class BaseController < ApplicationController
+    STALE_MESSAGE = "ข้อมูลถูกแก้โดยผู้อื่นระหว่างที่คุณกรอก กรุณาตรวจสอบแล้วบันทึกใหม่".freeze
+
     before_action :require_organization_member!
     before_action :require_valid_fiscal_year!
 
@@ -56,6 +58,10 @@ module ProjectFinance
     def workflow
       @workflow ||= FiscalYearBudgetWorkflow.new(@budget, current_user)
     end
+
+    # Optimistic lock: every form that changes the budget carries the revision it was rendered from,
+    # so nobody saves or approves figures they have not seen.
+    def stale_version? = params[:version].to_i != @budget.revision
 
     def redirect_to_entry(**flash)
       redirect_to project_finance_edit_budget_path(fiscal_year), **flash

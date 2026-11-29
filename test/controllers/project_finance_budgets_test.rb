@@ -30,8 +30,84 @@ class ProjectFinanceBudgetsTest < ActionDispatch::IntegrationTest
     stale = css_select("input[name=version]").first["value"]
     patch project_finance_budget_path(2570), params: { version: stale, values: { plan: { tax: "1" } } }
     patch project_finance_budget_path(2570), params: { version: stale, values: { plan: { tax: "2" } } }
-    assert_match "ข้อมูลถูกแก้โดยผู้อื่น", flash[:alert]
+    assert_response :unprocessable_entity
+    assert_select ".cctv-flash.alert", text: /ข้อมูลถูกแก้โดยผู้อื่น/
+    assert_select "input[name='values[plan][tax]'][value='2']"
     assert_equal 1, FiscalYearBudget.last.line("tax").planned.to_i
+  end
+
+  test "a parse error re-renders the page with every typed value kept" do
+    sign_in @users[:staff]
+    get project_finance_edit_budget_path(2570)
+    version = css_select("input[name=version]").first["value"]
+    patch project_finance_budget_path(2570), params: { version:, values: { plan: { tax: "1,234", fees: "abc" }, q1: { central: "50" } } }
+    assert_response :unprocessable_entity
+    assert_select ".cctv-flash.alert", text: /ตัวเลขไม่ถูกต้อง: #{FiscalYearBudget::CATEGORIES['fees']}/
+    assert_select "input[name='values[plan][tax]'][value='1,234']"
+    assert_select "input[name='values[plan][fees]'][value='abc']"
+    assert_select "input[name='values[q1][central]'][value='50']"
+    assert_select "form.finance-entry-form[data-finance-dirty=true]"
+    assert_nil FiscalYearBudget.last.line("tax").planned
+  end
+
+  test "a negative value is reported with the category label" do
+    sign_in @users[:staff]
+    get project_finance_edit_budget_path(2570)
+    version = css_select("input[name=version]").first["value"]
+    patch project_finance_budget_path(2570), params: { version:, values: { plan: { tax: "-5" } } }
+    assert_response :unprocessable_entity
+    assert_select ".cctv-flash.alert", text: "ตัวเลขไม่ถูกต้อง: #{FiscalYearBudget::CATEGORIES['tax']}"
+    assert_select "input[name='values[plan][tax]'][value='-5']"
+  end
+
+  test "other forms on the entry page warn before discarding unsaved figures" do
+    seed_q1(central: 100)
+    sign_in @users[:admin]
+    get project_finance_edit_budget_path(2570)
+    assert_select "form.finance-entry-form[data-finance-entry-form]"
+    assert_select "form.finance-entry-form[data-finance-dirty]", count: 0
+    assert_includes response.body, "มีตัวเลขที่ยังไม่ได้บันทึก ต้องการทิ้งการแก้ไขหรือไม่?"
+  end
+
+  test "transition forms carry the version the page was rendered from" do
+    budget = seed_q1(central: 100)
+    sign_in @users[:admin]
+    get project_finance_edit_budget_path(2570)
+    %w[submit approve].each do |transition|
+      assert_select "form[action='#{project_finance_period_transition_path(2570, 'q1', transition)}'] input[name=version][value='#{budget.reload.revision}']"
+    end
+    FiscalYearBudgetWorkflow.new(budget.reload, @users[:admin]).submit!("q1", confirmed: true)
+    get project_finance_edit_budget_path(2570)
+    assert_select "form[action='#{project_finance_period_transition_path(2570, 'q1', 'return')}'] input[name=version][value='#{budget.reload.revision}']"
+    FiscalYearBudgetWorkflow.new(budget.reload, @users[:admin]).approve!("q1", confirmed: true)
+    get project_finance_edit_budget_path(2570)
+    assert_select "form[action='#{project_finance_period_transition_path(2570, 'q1', 'unlock')}'] input[name=version][value='#{budget.reload.revision}']"
+  end
+
+  test "a stale approve leaves the period in draft" do
+    budget = seed_q1(central: 100)
+    sign_in @users[:admin]
+    get project_finance_edit_budget_path(2570)
+    seen = css_select("form[action='#{project_finance_period_transition_path(2570, 'q1', 'approve')}'] input[name=version]").first["value"]
+    FiscalYearBudgetWorkflow.new(budget.reload, @users[:staff]).update_values!("q1" => { "central" => "999" })
+    post project_finance_period_transition_path(2570, "q1", "approve"), params: { confirmed: "1", version: seen }
+    assert_redirected_to project_finance_edit_budget_path(2570)
+    assert_equal ProjectFinance::BaseController::STALE_MESSAGE, flash[:alert]
+    assert_equal "draft", budget.reload.period("q1").status
+  end
+
+  test "the entry page shows who approved and the change history" do
+    budget = seed_q1(central: 100)
+    sign_in @users[:admin]
+    post project_finance_period_transition_path(2570, "q1", "approve"), params: { confirmed: "1", version: budget.reload.revision }
+    follow_redirect!
+    assert_select ".finance-period.locked .finance-period-meta", text: /อนุมัติโดย #{@users[:admin].username} เมื่อ \d{4}-\d{2}-\d{2} \d{2}:\d{2}/
+    assert_select "details.finance-history summary", text: /ประวัติการแก้ไข/
+    assert_select "details.finance-history tbody tr", 2
+    assert_select "details.finance-history tbody tr:first-child td", text: "อนุมัติ"
+    assert_select "details.finance-history tbody tr:last-child td", text: "แก้ไขตัวเลข"
+    assert_select "details.finance-history tbody tr:last-child td", text: FiscalYearBudget::CATEGORIES["central"]
+    assert_select "details.finance-history tbody tr:last-child td", text: /- → 100\.00/
   end
 
   test "crafted patch to a locked quarter leaves it unchanged" do
@@ -61,16 +137,16 @@ class ProjectFinanceBudgetsTest < ActionDispatch::IntegrationTest
 
   test "admin approves q1 via transition route" do
     sign_in @users[:admin]
-    seed_q1(central: 100)
-    post project_finance_period_transition_path(2570, "q1", "approve"), params: { confirmed: "1" }
+    budget = seed_q1(central: 100)
+    post project_finance_period_transition_path(2570, "q1", "approve"), params: { confirmed: "1", version: budget.reload.revision }
     assert_redirected_to project_finance_edit_budget_path(2570)
     assert_equal "locked", FiscalYearBudget.last.period("q1").status
   end
 
   test "approval without the e-LAAS confirmation is denied with the workflow message" do
     sign_in @users[:admin]
-    seed_q1(central: 100)
-    post project_finance_period_transition_path(2570, "q1", "approve")
+    budget = seed_q1(central: 100)
+    post project_finance_period_transition_path(2570, "q1", "approve"), params: { version: budget.reload.revision }
     assert_redirected_to project_finance_edit_budget_path(2570)
     assert_match "e-LAAS", flash[:alert]
     assert_equal "draft", FiscalYearBudget.last.period("q1").status
@@ -79,18 +155,18 @@ class ProjectFinanceBudgetsTest < ActionDispatch::IntegrationTest
   test "admin unlocks with a reason and returns a submitted period to draft" do
     budget = locked_q1_budget(central: 100)
     sign_in @users[:admin]
-    post project_finance_period_transition_path(2570, "q1", "unlock"), params: { reason: "แก้ยอดตามรายงานใหม่" }
+    post project_finance_period_transition_path(2570, "q1", "unlock"), params: { reason: "แก้ยอดตามรายงานใหม่", version: budget.reload.revision }
     assert_equal "draft", budget.reload.period("q1").status
     FiscalYearBudgetWorkflow.new(budget.reload, @users[:staff]).submit!("q1", confirmed: true)
-    post project_finance_period_transition_path(2570, "q1", "return")
+    post project_finance_period_transition_path(2570, "q1", "return"), params: { version: budget.reload.revision }
     assert_equal "draft", budget.reload.period("q1").status
   end
 
   test "staff cannot approve" do
     sign_in @users[:staff]
-    seed_q1(central: 100)
-    post project_finance_period_transition_path(2570, "q1", "approve"), params: { confirmed: "1" }
-    assert flash[:alert].present?
+    budget = seed_q1(central: 100)
+    post project_finance_period_transition_path(2570, "q1", "approve"), params: { confirmed: "1", version: budget.reload.revision }
+    assert_match "ผู้ดูแล", flash[:alert]
     assert_equal "draft", FiscalYearBudget.last.period("q1").status
   end
 

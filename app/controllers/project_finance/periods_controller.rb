@@ -10,6 +10,8 @@ module ProjectFinance
 
     def create
       load_budget!
+      return redirect_to_entry(alert: STALE_MESSAGE) if stale_version?
+
       period = params[:period]
       confirmed = params[:confirmed] == "1"
       case params[:transition]

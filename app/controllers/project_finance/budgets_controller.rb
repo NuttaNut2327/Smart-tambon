@@ -1,17 +1,14 @@
 module ProjectFinance
   # Entry page for one fiscal year: original budget, quarterly actuals, period workflow and amendments.
   class BudgetsController < BaseController
-    STALE_MESSAGE = "ข้อมูลถูกแก้โดยผู้อื่นระหว่างที่คุณกรอก กรุณาตรวจสอบแล้วบันทึกใหม่".freeze
-
     def edit
       load_budget!(persist: true)
-      @summary = FiscalYearBudgetSummary.new(@budget)
+      prepare_entry_page
     end
 
     def update
       load_budget!
-      # Optimistic lock: the form carries the revision it was rendered from.
-      return redirect_to_entry(alert: STALE_MESSAGE) unless params[:version].to_i == @budget.revision
+      return render_rejected(STALE_MESSAGE) if stale_version?
 
       skipped = workflow.update_values!(values_params)
       if skipped.any?
@@ -20,6 +17,8 @@ module ProjectFinance
       else
         redirect_to_entry(notice: "บันทึกข้อมูลการเงินเรียบร้อยแล้ว")
       end
+    rescue FiscalYearBudgetWorkflow::Denied => error
+      render_rejected(error.message)
     end
 
     private
@@ -27,6 +26,21 @@ module ProjectFinance
     def values_params
       categories = FiscalYearBudget::CATEGORIES.keys
       params.fetch(:values, {}).permit(FiscalYearBudget::PERIODS.index_with { categories }).to_h
+    end
+
+    # A redirect would reload the figures from the database and lose what the user typed, so the
+    # page is rendered again with the submitted values in the inputs.
+    def render_rejected(message)
+      @submitted_values = values_params
+      prepare_entry_page
+      flash.now[:alert] = message
+      render :edit, status: :unprocessable_entity
+    end
+
+    def prepare_entry_page
+      @summary = FiscalYearBudgetSummary.new(@budget)
+      user_ids = @budget.periods.flat_map { |period| [period.submitted_by_id, period.approved_by_id] }.compact.uniq
+      @usernames = user_ids.any? ? User.where(id: user_ids).pluck(:id, :username).to_h : {}
     end
   end
 end

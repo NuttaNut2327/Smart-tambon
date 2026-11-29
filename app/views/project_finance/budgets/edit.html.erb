@@ -19,25 +19,30 @@
             <div><b><%= finance_period_label(key) %></b><span class="project-status finance-status-<%= period.status %>"><%= finance_period_status_label(period.status) %></span></div>
             <% if period.status == "draft" && editable[key] %>
               <%= form_with url: project_finance_period_transition_path(fiscal_year, key, "submit"), method: :post, class: "finance-period-form" do %>
+                <%= hidden_field_tag :version, @budget.revision, id: nil %>
                 <label><%= check_box_tag :confirmed, "1", false, id: "confirm_submit_#{key}" %>ยอดตรงกับรายงาน e-LAAS</label>
                 <button type="submit" class="button-link">ส่งอนุมัติ <%= finance_period_label(key) %></button>
               <% end %>
             <% end %>
             <% if workflow.can_approve? && period.status != "locked" %>
               <%= form_with url: project_finance_period_transition_path(fiscal_year, key, "approve"), method: :post, class: "finance-period-form" do %>
+                <%= hidden_field_tag :version, @budget.revision, id: nil %>
                 <label><%= check_box_tag :confirmed, "1", false, id: "confirm_approve_#{key}" %>ยอดตรงกับรายงาน e-LAAS</label>
                 <button type="submit" class="button-link primary">อนุมัติ <%= finance_period_label(key) %></button>
               <% end %>
             <% end %>
             <% if workflow.can_approve? && period.status == "submitted" %>
-              <%= button_to "ตีกลับเป็นร่าง", project_finance_period_transition_path(fiscal_year, key, "return"), method: :post, class: "button-link" %>
+              <%= button_to "ตีกลับเป็นร่าง", project_finance_period_transition_path(fiscal_year, key, "return"), method: :post, params: { version: @budget.revision }, class: "button-link" %>
             <% end %>
             <% if workflow.can_approve? && period.status == "locked" %>
               <%= form_with url: project_finance_period_transition_path(fiscal_year, key, "unlock"), method: :post, class: "finance-period-form" do %>
+                <%= hidden_field_tag :version, @budget.revision, id: nil %>
                 <%= text_field_tag :reason, nil, placeholder: "เหตุผลที่ปลดล็อก", required: true, id: "unlock_reason_#{key}" %>
                 <button type="submit" class="button-link">ปลดล็อก</button>
               <% end %>
             <% end %>
+            <% if period.submitted_at %><small class="finance-period-meta">ส่งอนุมัติโดย <%= @usernames.fetch(period.submitted_by_id, "-") %> เมื่อ <%= finance_time(period.submitted_at) %></small><% end %>
+            <% if period.approved_at %><small class="finance-period-meta">อนุมัติโดย <%= @usernames.fetch(period.approved_by_id, "-") %> เมื่อ <%= finance_time(period.approved_at) %></small><% end %>
             <% if period.unlock_reason.present? %><small>ปลดล็อกครั้งล่าสุด: <%= period.unlock_reason %></small><% end %>
             <div class="finance-attachments">
               <% Array(period.attachments).each do |attachment| %>
@@ -58,7 +63,8 @@
       </section>
 
       <section class="users-card users-list-card">
-        <%= form_with url: project_finance_budget_path(fiscal_year), method: :patch, class: "finance-entry-form" do %>
+        <%= form_with url: project_finance_budget_path(fiscal_year), method: :patch, class: "finance-entry-form",
+                      data: { finance_entry_form: true, finance_dirty: (true if @submitted_values) } do %>
           <%= hidden_field_tag :version, @budget.revision, id: nil %>
           <div class="users-toolbar"><div><h2>งบประมาณและยอดจ่ายจริง</h2><p>ยอดของแต่ละไตรมาสคือยอดของไตรมาสนั้น ไม่ใช่ยอดสะสม หน่วยเป็นบาท</p></div></div>
           <div class="users-table-wrap"><table class="users-table project-table finance-table">
@@ -70,11 +76,11 @@
                   <% line = @budget.line(row.category) %>
                   <tr>
                     <td><%= row.label %></td>
-                    <td class="numeric"><%= text_field_tag "values[plan][#{row.category}]", finance_input_value(line.planned), inputmode: "decimal", readonly: !editable["plan"], disabled: !editable["plan"], "aria-label": "#{row.label} ตั้งต้น" %></td>
+                    <td class="numeric"><%= text_field_tag "values[plan][#{row.category}]", finance_entry_value(line.planned, @submitted_values&.dig("plan", row.category)), inputmode: "decimal", readonly: !editable["plan"], disabled: !editable["plan"], "aria-label": "#{row.label} ตั้งต้น" %></td>
                     <td class="numeric"><%= finance_signed_amount(row.adjustment) %></td>
                     <td class="numeric"><%= finance_amount(row.revised) %></td>
                     <% FiscalYearBudget::QUARTERS.each do |quarter| %>
-                      <td class="numeric"><%= text_field_tag "values[#{quarter}][#{row.category}]", finance_input_value(line.actual(quarter)), inputmode: "decimal", readonly: !editable[quarter], disabled: !editable[quarter], "aria-label": "#{row.label} #{finance_period_label(quarter)}" %></td>
+                      <td class="numeric"><%= text_field_tag "values[#{quarter}][#{row.category}]", finance_entry_value(line.actual(quarter), @submitted_values&.dig(quarter, row.category)), inputmode: "decimal", readonly: !editable[quarter], disabled: !editable[quarter], "aria-label": "#{row.label} #{finance_period_label(quarter)}" %></td>
                     <% end %>
                     <td class="numeric"><%= finance_amount(row.actual) %></td>
                     <td class="numeric"><%= finance_percent(row.percent) %><% if row.warning == :slow %> <span class="material-symbols-outlined finance-warning" title="เบิกจ่ายช้ากว่าเป้า">warning</span><% end %></td>
@@ -138,6 +144,31 @@
           <% end %>
         <% end %>
       </section>
+
+      <details class="users-card users-list-card finance-history">
+        <summary><b>ประวัติการแก้ไข</b> <span>(ล่าสุด 50 รายการ)</span></summary>
+        <% history = @budget.change_entries.to_a.last(50).reverse %>
+        <% if history.empty? %>
+          <div class="cctv-empty"><span class="material-symbols-outlined">history</span><b>ยังไม่มีประวัติการแก้ไข</b></div>
+        <% else %>
+          <div class="users-table-wrap"><table class="users-table project-table">
+            <thead><tr><th>เมื่อ</th><th>ผู้ใช้</th><th>การกระทำ</th><th>ช่วง</th><th>หมวด</th><th class="numeric">จาก → เป็น</th><th>หมายเหตุ</th></tr></thead>
+            <tbody>
+              <% history.each do |entry| %>
+                <tr>
+                  <td><%= finance_time(entry.at) %></td>
+                  <td><%= entry.username %></td>
+                  <td><%= finance_change_action_label(entry.action) %></td>
+                  <td><%= entry.period.present? ? finance_period_label(entry.period) : "-" %></td>
+                  <td><%= finance_category_label(entry.category) %></td>
+                  <td class="numeric"><%= finance_change_amounts(entry) %></td>
+                  <td><%= entry.note.presence || "-" %></td>
+                </tr>
+              <% end %>
+            </tbody>
+          </table></div>
+        <% end %>
+      </details>
     </div>
   </main>
 </div>
@@ -149,5 +180,16 @@
     document.querySelectorAll("[data-finance-attachment-delete]").forEach(form => form.addEventListener("submit", event => {
       if (!window.confirm("ต้องการลบไฟล์แนบนี้ใช่หรือไม่?")) event.preventDefault();
     }));
+    // Other forms (submit, approve, attach...) reload the page; warn before typed figures are lost.
+    const entryForm = document.querySelector("[data-finance-entry-form]");
+    if (!entryForm) return;
+    entryForm.addEventListener("input", () => { entryForm.dataset.financeDirty = "true"; });
+    document.querySelectorAll("form").forEach(form => {
+      if (form === entryForm) return;
+      form.addEventListener("submit", event => {
+        if (event.defaultPrevented || !entryForm.dataset.financeDirty) return;
+        if (!window.confirm("มีตัวเลขที่ยังไม่ได้บันทึก ต้องการทิ้งการแก้ไขหรือไม่?")) event.preventDefault();
+      });
+    });
   });
 </script>
