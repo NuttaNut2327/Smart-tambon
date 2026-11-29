@@ -2,7 +2,7 @@ require "aws-sdk-s3"
 
 # Swaps the MinIO client used by the image services for an in-memory stubbed S3 client.
 module ObjectStoreStub
-  SERVICES = [ImageLibrary, IncidentPhotoUploadService, ProjectPhotoUploadService].freeze
+  SERVICES = [ImageLibrary, IncidentPhotoUploadService, ProjectPhotoUploadService, FiscalYearBudgetAttachmentService].freeze
 
   def stub_object_store
     @stored_objects = {}
@@ -28,5 +28,13 @@ module ObjectStoreStub
     require "vips"
     data = Vips::Image.black(width, height, bands: 3).add([40, 120, 80]).cast(:uchar).pngsave_buffer
     Rack::Test::UploadedFile.new(StringIO.new(data), "image/png", true, original_filename: name)
+  end
+
+  def pdf_upload(name = "report.pdf", content: "%PDF-1.4 test")
+    Rack::Test::UploadedFile.new(StringIO.new(content), "application/pdf", true, original_filename: name)
+  end
+
+  def exe_upload(name = "malware.exe")
+    Rack::Test::UploadedFile.new(StringIO.new("MZ"), "application/x-msdownload", true, original_filename: name)
   end
 end

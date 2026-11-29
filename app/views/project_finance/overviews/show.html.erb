@@ -49,11 +49,13 @@
           <% balance = @summary.balance(@mode) %>
           <% change = @summary.change_percent(:expense) %>
           <% adjusted = expense[:revised] != expense[:original] || revenue[:revised] != revenue[:original] %>
-          <% unless @summary.missing_quarters.empty? && @summary.unapproved_periods.empty? && @summary.latest_quarter.nil? %>
+          <% no_attachment = @budget.simulated? ? [] : @summary.periods_with_data.select { |period| Array(@budget.period(period)&.attachments).empty? } %>
+          <% unless @summary.missing_quarters.empty? && @summary.unapproved_periods.empty? && @summary.latest_quarter.nil? && no_attachment.empty? %>
             <div class="finance-notes">
               <% if @summary.latest_quarter %><span class="finance-note">ข้อมูลจ่ายจริงถึง <%= finance_period_label(@summary.latest_quarter) %></span><% end %>
               <% @summary.missing_quarters.each do |quarter| %><span class="finance-note warn">ยังไม่ได้กรอก <%= finance_period_label(quarter) %></span><% end %>
               <% if @summary.unapproved_periods.any? %><span class="finance-note warn">ยังไม่อนุมัติ: <%= @summary.unapproved_periods.map { |period| finance_period_label(period) }.join(", ") %></span><% end %>
+              <% no_attachment.each do |period| %><span class="finance-note no-attachment"><%= finance_period_label(period) %>: ไม่มีเอกสารอ้างอิง</span><% end %>
             </div>
           <% end %>
           <section class="finance-cards">

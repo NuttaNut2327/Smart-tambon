@@ -1,11 +1,16 @@
 require "test_helper"
 require_relative "../support/finance_fixtures"
+require_relative "../support/object_store_stub"
 
 class ProjectFinanceBudgetsTest < ActionDispatch::IntegrationTest
   include FinanceFixtures
+  include ObjectStoreStub
 
   setup { @users = finance_org }
-  teardown { cleanup_finance_org(@users) }
+  teardown do
+    restore_object_store
+    cleanup_finance_org(@users)
+  end
 
   test "staff saves figures with commas and sees them again" do
     sign_in @users[:staff]
@@ -191,7 +196,98 @@ class ProjectFinanceBudgetsTest < ActionDispatch::IntegrationTest
     assert_select "a[href='#{project_finance_overview_path}']", text: /ภาพรวมการเงิน/
   end
 
+  test "staff attaches a report, sees it listed and downloads it" do
+    stub_object_store
+    seed_q1(central: 100)
+    sign_in @users[:staff]
+    post project_finance_attachments_path(2570, "q1"), params: { file: pdf_upload }
+    assert_redirected_to project_finance_edit_budget_path(2570)
+    attachment = FiscalYearBudget.last.period("q1").attachments.first
+    assert_equal "report.pdf", attachment["filename"]
+    follow_redirect!
+    assert_select "a[href='#{project_finance_attachment_path(2570, attachment['id'])}']", text: /report\.pdf/
+    assert_select "form[action='#{project_finance_attachments_path(2570, 'q1')}'][enctype='multipart/form-data']"
+    get project_finance_attachment_path(2570, attachment["id"])
+    assert_response :success
+    assert_equal "%PDF-1.4 test", response.body
+    assert_match(/attachment/, response.headers["Content-Disposition"])
+    assert_match "report.pdf", response.headers["Content-Disposition"]
+  end
+
+  test "invalid upload redirects with an alert" do
+    stub_object_store
+    seed_q1(central: 100)
+    sign_in @users[:staff]
+    post project_finance_attachments_path(2570, "q1"), params: { file: exe_upload }
+    assert_redirected_to project_finance_edit_budget_path(2570)
+    assert flash[:alert].present?
+    assert_empty FiscalYearBudget.last.period("q1").attachments
+    post project_finance_attachments_path(2570, "q1")
+    assert flash[:alert].present?
+  end
+
+  test "cannot attach to or delete from a locked period" do
+    stub_object_store
+    budget = locked_q1_budget(central: 100)
+    sign_in @users[:staff]
+    post project_finance_attachments_path(2570, "q1"), params: { file: pdf_upload }
+    assert_redirected_to project_finance_edit_budget_path(2570)
+    assert_match "Q1", flash[:alert]
+    assert_empty budget.reload.period("q1").attachments
+
+    sign_in @users[:admin]
+    unlock_and_attach(budget)
+    FiscalYearBudgetWorkflow.new(budget.reload, @users[:admin]).approve!("q1", confirmed: true)
+    id = budget.reload.period("q1").attachments.first["id"]
+    sign_in @users[:staff]
+    delete project_finance_attachment_path(2570, id)
+    assert_match "Q1", flash[:alert]
+    assert_equal 1, budget.reload.period("q1").attachments.size
+  end
+
+  test "staff deletes an attachment from an editable period" do
+    stub_object_store
+    budget = seed_q1(central: 100)
+    att = FiscalYearBudgetAttachmentService.attach!(budget:, period_key: "q1", upload: pdf_upload, user: @users[:staff])
+    sign_in @users[:staff]
+    get project_finance_edit_budget_path(2570)
+    assert_select "form[action='#{project_finance_attachment_path(2570, att['id'])}'] input[name=_method][value=delete]"
+    delete project_finance_attachment_path(2570, att["id"])
+    assert_redirected_to project_finance_edit_budget_path(2570)
+    assert_empty budget.reload.period("q1").attachments
+    assert_empty @stored_objects
+  end
+
+  test "another organization cannot download this organization's attachment" do
+    stub_object_store
+    budget = seed_q1(central: 100)
+    att = FiscalYearBudgetAttachmentService.attach!(budget:, period_key: "q1", upload: pdf_upload, user: @users[:staff])
+    sign_in @users[:other_admin]
+    get project_finance_attachment_path(2570, att["id"])
+    assert_response :not_found
+    delete project_finance_attachment_path(2570, att["id"])
+    assert_equal 1, budget.reload.period("q1").attachments.size
+  end
+
+  test "overview flags periods with data but no attachments" do
+    stub_object_store
+    budget = seed_q1(central: 100)
+    sign_in @users[:staff]
+    get project_finance_overview_path(fiscal_year: 2570)
+    assert_select ".finance-note.no-attachment", text: /ไม่มีเอกสารอ้างอิง/
+    assert_select ".finance-note.no-attachment", text: /Q1/
+    FiscalYearBudgetAttachmentService.attach!(budget:, period_key: "q1", upload: pdf_upload, user: @users[:staff])
+    get project_finance_overview_path(fiscal_year: 2570)
+    assert_select ".finance-note.no-attachment", count: 0
+  end
+
   private
+
+  def unlock_and_attach(budget)
+    wf = FiscalYearBudgetWorkflow.new(budget.reload, @users[:admin])
+    wf.unlock!("q1", reason: "แนบเอกสาร")
+    FiscalYearBudgetAttachmentService.attach!(budget: budget.reload, period_key: "q1", upload: pdf_upload, user: @users[:admin])
+  end
 
   def new_budget
     FiscalYearBudget.build_for(organization_key: @users[:admin].organization_key, fiscal_year: 2570, user: @users[:admin]).tap(&:save!)

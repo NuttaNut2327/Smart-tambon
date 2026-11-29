@@ -71,6 +71,11 @@ class FiscalYearBudgetSummary
     end
   end
 
+  # Periods (plan, q1..q4) that hold any figures, approved or not.
+  def periods_with_data
+    budget.periods.map(&:key).select { |key| period_has_data?(key) }
+  end
+
   def change_percent(side)
     return unless compare?
 

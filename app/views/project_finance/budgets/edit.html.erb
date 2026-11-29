@@ -39,6 +39,20 @@
               <% end %>
             <% end %>
             <% if period.unlock_reason.present? %><small>ปลดล็อกครั้งล่าสุด: <%= period.unlock_reason %></small><% end %>
+            <div class="finance-attachments">
+              <% Array(period.attachments).each do |attachment| %>
+                <div class="finance-attachment">
+                  <%= link_to attachment["filename"], project_finance_attachment_path(fiscal_year, attachment["id"]) %>
+                  <% if editable[key] %><%= button_to "ลบ", project_finance_attachment_path(fiscal_year, attachment["id"]), method: :delete, class: "button-link danger", form: { data: { finance_attachment_delete: true } } %><% end %>
+                </div>
+              <% end %>
+              <% if editable[key] %>
+                <%= form_with url: project_finance_attachments_path(fiscal_year, key), method: :post, multipart: true, class: "finance-period-form" do %>
+                  <%= file_field_tag :file, accept: ".pdf,.xlsx,.xls,.csv,.png,.jpg,.jpeg", required: true, id: "attachment_file_#{key}", "aria-label": "แนบรายงาน e-LAAS #{finance_period_label(key)}" %>
+                  <button type="submit" class="button-link">แนบรายงาน e-LAAS (ไม่บังคับ)</button>
+                <% end %>
+              <% end %>
+            </div>
           </div>
         <% end %>
       </section>
@@ -131,6 +145,9 @@
   document.addEventListener("DOMContentLoaded", () => {
     document.querySelectorAll("[data-finance-amendment-delete]").forEach(form => form.addEventListener("submit", event => {
       if (!window.confirm("ต้องการลบรายการปรับงบนี้ใช่หรือไม่?")) event.preventDefault();
+    }));
+    document.querySelectorAll("[data-finance-attachment-delete]").forEach(form => form.addEventListener("submit", event => {
+      if (!window.confirm("ต้องการลบไฟล์แนบนี้ใช่หรือไม่?")) event.preventDefault();
     }));
   });
 </script>

@@ -167,6 +167,10 @@
 .finance-notes{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
 .finance-note{padding:4px 10px;border-radius:999px;background:var(--theme-surface-soft);border:1px solid var(--theme-border);color:var(--theme-muted);font-size:13px}
 .finance-note.warn{color:var(--theme-accent);border-color:var(--theme-accent)}
+.finance-note.no-attachment{background:transparent;border-style:dashed;font-size:12px}
+.finance-attachments{display:flex;flex-direction:column;gap:6px;margin-top:6px;font-size:13px}
+.finance-attachment{display:flex;align-items:center;gap:8px}
+.finance-attachment form{margin:0}
 .finance-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:16px}
 .finance-card{display:grid;gap:4px;padding:16px 18px;border:1px solid var(--theme-border);border-radius:12px;background:var(--theme-surface)}
 .finance-card span{color:var(--theme-muted);font-size:14px}
