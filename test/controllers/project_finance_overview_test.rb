@@ -18,6 +18,23 @@ class ProjectFinanceOverviewTest < ActionDispatch::IntegrationTest
     assert_match "ยังไม่อนุมัติ", response.body
   end
 
+  test "overview draws the Sankey when there are figures and an empty-state note otherwise" do
+    seed_year(2570, planned: { "tax" => 2_000_000, "central" => 1_500_000 })
+    sign_in @users[:staff]
+    get project_finance_overview_path(fiscal_year: 2570)
+    assert_select "svg.sankey[role=img][aria-label]" do
+      assert_select "path.sankey-link", minimum: 1
+      assert_select "path.sankey-link title", text: /ภาษี|รายได้จัดเก็บเอง/
+    end
+    assert_select "svg.sankey text", text: "รวม 2.0 ล้านบาท"
+
+    seed_year(2569, planned: {})
+    get project_finance_overview_path(fiscal_year: 2569)
+    assert_response :success
+    assert_select "svg.sankey", count: 0
+    assert_select ".sankey-empty", text: /ยังไม่มีตัวเลขสำหรับแผนภาพ/
+  end
+
   test "compare adds compare columns; missing or same compare year is ignored" do
     seed_year(2570, q1: { "central" => 250 })
     seed_year(2569, q4: { "central" => 200 })

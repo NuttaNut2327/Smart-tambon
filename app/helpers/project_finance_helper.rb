@@ -17,6 +17,14 @@ module ProjectFinanceHelper
     "#{amount.positive? ? '+' : '−'}#{finance_amount(amount.abs)}"
   end
 
+  # Short chart amount: millions to 1 decimal ("15.5 ล้าน"), plain baht under a million ("850,000 บาท").
+  def finance_short_amount(amount, million_unit: "ล้าน")
+    amount = amount.to_d
+    return "#{number_with_precision(amount / 1_000_000, precision: 1, delimiter: ",")} #{million_unit}" if amount.abs >= 1_000_000
+
+    "#{number_with_delimiter(amount.round)} บาท"
+  end
+
   def finance_percent(percent)
     percent.nil? ? "-" : "#{number_with_precision(percent, precision: 1)}%"
   end

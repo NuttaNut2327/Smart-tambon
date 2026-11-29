@@ -181,3 +181,22 @@
 .finance-bar{width:100%;min-width:80px;height:8px;border-radius:999px;background:var(--theme-border);overflow:hidden}
 .finance-bar span{display:block;height:100%;background:var(--theme-secondary)}
 .finance-overview-table th.compare-col,.finance-overview-table td.compare-col{background:var(--theme-surface-soft);border-left:1px solid var(--theme-border)}
+
+/* Finance Sankey (server-rendered SVG, project_finance/overviews/_sankey). */
+.finance-sankey{margin-bottom:16px}
+.finance-sankey h2{margin:0 0 8px;font-size:16px;color:var(--theme-text)}
+.sankey{display:block;width:100%;height:auto}
+.sankey-empty{margin:0;color:var(--theme-muted);font-size:13px}
+.sankey-node.revenue{fill:var(--theme-secondary)}
+.sankey-node.total{fill:var(--theme-primary)}
+.sankey-node.expense{fill:var(--theme-accent)}
+.sankey-node.balance{fill:var(--theme-muted)}
+.sankey-deficit{fill:var(--theme-surface);stroke:var(--theme-danger);stroke-width:1;stroke-dasharray:3 2}
+.sankey-link{fill-opacity:.28;transition:fill-opacity .15s}
+.sankey-link:hover{fill-opacity:.5}
+.sankey-link.revenue{fill:var(--theme-secondary)}
+.sankey-link.expense{fill:var(--theme-accent)}
+.sankey-link.balance{fill:var(--theme-muted)}
+.sankey-label{fill:var(--theme-text);font-size:12px}
+.sankey-label.total{font-weight:700;font-size:13px}
+.sankey-amount{fill:var(--theme-muted)}

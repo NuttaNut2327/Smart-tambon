@@ -70,7 +70,7 @@
             <% end %>
           </section>
 
-          <%# Sankey chart partial goes here (task 7). %>
+          <%= render "project_finance/overviews/sankey", sankey: FiscalYearBudgetSankey.new(@summary, mode: @mode) %>
           <%= render "project_finance/overviews/spend_table", summary: @summary, fiscal_year: fiscal_year %>
         <% end %>
       <% end %>
