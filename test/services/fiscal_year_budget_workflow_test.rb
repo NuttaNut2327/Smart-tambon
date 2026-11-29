@@ -53,6 +53,31 @@ class FiscalYearBudgetWorkflowTest < ActiveSupport::TestCase
     assert_raises(FiscalYearBudgetWorkflow::Denied) { workflow(:staff).submit!("q1", confirmed: true) }
   end
 
+  test "a plan with only amendments has data and can be submitted" do
+    workflow(:staff).add_amendment!(kind: "supplementary", occurred_on: "2027-01-05", to_category: "investment", amount: "500")
+    assert @budget.reload.period_has_data?("plan")
+    workflow(:staff).submit!("plan", confirmed: true)
+    assert_equal "submitted", @budget.reload.period("plan").status
+  end
+
+  test "approve needs data" do
+    error = assert_raises(FiscalYearBudgetWorkflow::Denied) { workflow(:admin).approve!("q2", confirmed: true) }
+    assert_includes error.message, "Q2"
+    assert_includes error.message, "ยังไม่มีข้อมูล"
+    assert_equal "draft", @budget.reload.period("q2").status
+  end
+
+  test "negative text is rejected as an invalid number naming the category" do
+    error = assert_raises(FiscalYearBudgetWorkflow::Denied) { workflow(:staff).update_values!("plan" => { "tax" => "-5" }) }
+    assert_equal "ตัวเลขไม่ถูกต้อง: #{FiscalYearBudget::CATEGORIES['tax']}", error.message
+  end
+
+  test "line validation errors name the category" do
+    error = assert_raises(FiscalYearBudgetWorkflow::Denied) { workflow(:staff).update_values!("q1" => { "central" => -5 }) }
+    assert_includes error.message, "#{FiscalYearBudget::CATEGORIES['central']} ต้องไม่ติดลบ"
+    assert_nil @budget.reload.line("central").actual("q1")
+  end
+
   test "locked period values are skipped and unchanged" do
     workflow(:admin).tap { _1.update_values!("q1" => { "central" => "100" }) }.approve!("q1", confirmed: true)
     skipped = workflow(:admin).update_values!("q1" => { "central" => "999" })

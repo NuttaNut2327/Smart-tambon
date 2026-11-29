@@ -86,6 +86,16 @@ class FiscalYearBudget
   def line(category) = lines.detect { |line| line.category == category.to_s }
   def period(key) = periods.detect { |period| period.key == key.to_s }
 
+  # The single definition of "this period holds figures": any planned amount or any amendment for the
+  # plan, any actual amount for a quarter. Used by the workflow (submit/approve) and the summary.
+  def period_has_data?(key)
+    if key.to_s == "plan"
+      lines.any? { |line| !line.planned.nil? } || amendments.any?
+    else
+      lines.any? { |line| !line.actual(key).nil? }
+    end
+  end
+
   def amendment_delta(category)
     category = category.to_s
     amendments.sum(BigDecimal("0")) do |amendment|

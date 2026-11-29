@@ -52,9 +52,7 @@ class FiscalYearBudgetSummary
   end
 
   def entered_quarters
-    @entered_quarters ||= FiscalYearBudget::QUARTERS.select do |quarter|
-      budget.lines.any? { |line| !line.actual(quarter).nil? }
-    end
+    @entered_quarters ||= FiscalYearBudget::QUARTERS.select { |quarter| budget.period_has_data?(quarter) }
   end
 
   def latest_quarter = entered_quarters.last
@@ -67,13 +65,13 @@ class FiscalYearBudgetSummary
 
   def unapproved_periods
     budget.periods.filter_map do |period|
-      period.key if period.status != "locked" && period_has_data?(period.key)
+      period.key if period.status != "locked" && budget.period_has_data?(period.key)
     end
   end
 
   # Periods (plan, q1..q4) that hold any figures, approved or not.
   def periods_with_data
-    budget.periods.map(&:key).select { |key| period_has_data?(key) }
+    budget.periods.map(&:key).select { |key| budget.period_has_data?(key) }
   end
 
   def change_percent(side)
@@ -134,14 +132,6 @@ class FiscalYearBudgetSummary
       :slow if percent < EXPECTED_PER_QUARTER * entered_quarters.size - SLOW_MARGIN
     elsif budget.fiscal_year < current
       :slow if percent < CLOSED_YEAR_MIN
-    end
-  end
-
-  def period_has_data?(key)
-    if key == "plan"
-      budget.lines.any? { |line| !line.planned.nil? } || budget.amendments.any?
-    else
-      entered_quarters.include?(key)
     end
   end
 

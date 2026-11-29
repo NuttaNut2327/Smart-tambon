@@ -10,7 +10,7 @@ class FiscalYearBudgetWorkflow
   AMENDMENT_LABELS = {
     kind: "ประเภท", occurred_on: "วันที่", from_category: "หมวดต้นทาง", to_category: "หมวดปลายทาง", amount: "จำนวนเงิน"
   }.freeze
-  NUMBER_FORMAT = /\A-?\d+(\.\d+)?\z/
+  NUMBER_FORMAT = /\A\d+(\.\d+)?\z/
 
   attr_reader :budget, :user
 
@@ -62,7 +62,7 @@ class FiscalYearBudgetWorkflow
     require_entry_role!
     raise Denied, "#{label(period_key)} ส่งตรวจแล้วหรือถูกล็อกแล้ว ส่งซ้ำไม่ได้" unless period.status == "draft"
     raise Denied, "ต้องยืนยันว่าบันทึกข้อมูลใน e-LAAS แล้วก่อนส่งตรวจ" unless confirmed == true
-    raise Denied, "#{label(period_key)} ยังไม่มีข้อมูลให้ส่งตรวจ" unless data_present?(period_key)
+    raise Denied, "#{label(period_key)} ยังไม่มีข้อมูลให้ส่งตรวจ" unless budget.period_has_data?(period_key)
 
     period.assign_attributes(status: "submitted", submitted_by_id: user.id, submitted_at: Time.current)
     log("submit", period: period_key)
@@ -74,6 +74,7 @@ class FiscalYearBudgetWorkflow
     require_approver!
     raise Denied, "#{label(period_key)} ถูกล็อกแล้ว อนุมัติซ้ำไม่ได้" if period.status == "locked"
     raise Denied, "ต้องยืนยันว่าตรวจสอบกับ e-LAAS แล้วก่อนอนุมัติ" unless confirmed == true
+    raise Denied, "#{label(period_key)} ยังไม่มีข้อมูลให้อนุมัติ" unless budget.period_has_data?(period_key)
 
     period.assign_attributes(status: "locked", approved_by_id: user.id, approved_at: Time.current, unlock_reason: nil)
     log("approve", period: period_key)
@@ -163,11 +164,6 @@ class FiscalYearBudgetWorkflow
   def label(period_key) = PERIOD_LABELS.fetch(period_key.to_s, period_key.to_s)
 
   def money_field(period_key) = period_key.to_s == "plan" ? :planned : :"actual_#{period_key}"
-
-  def data_present?(period_key)
-    field = money_field(period_key)
-    budget.lines.any? { |line| !line[field].nil? }
-  end
 
   def parse_values(values)
     values.to_h.each_with_object({}) do |(period_key, amounts), parsed|
@@ -264,10 +260,11 @@ class FiscalYearBudgetWorkflow
 
   def error_messages
     messages = budget.errors[:base].to_a
-    (budget.lines + budget.amendments).each do |child|
-      next if child.errors.empty?
-
-      child.errors.each { |error| messages << [AMENDMENT_LABELS[error.attribute], error.message].compact.join(" ") }
+    budget.lines.each do |line|
+      line.errors.each { |error| messages << [FiscalYearBudget::CATEGORIES[line.category], error.message].compact.join(" ") }
+    end
+    budget.amendments.each do |amendment|
+      amendment.errors.each { |error| messages << [AMENDMENT_LABELS[error.attribute], error.message].compact.join(" ") }
     end
     messages.presence || ["ข้อมูลไม่ถูกต้อง"]
   end
