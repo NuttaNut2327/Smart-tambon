@@ -1,33 +1,75 @@
+// User forms can be injected into a modal after the page has loaded. Delegate
+// subdistrict filtering from the document so it also survives form re-renders.
+document.addEventListener("input", event => {
+  const search = event.target.closest?.("[data-subdistrict-search]");
+  if (!search) return;
+
+  const form = search.closest("form");
+  if (!form) return;
+
+  const query = search.value.trim().toLocaleLowerCase();
+  form.querySelectorAll("[data-subdistrict-option]").forEach(option => {
+    option.hidden = query.length > 0 && !option.dataset.searchText.toLocaleLowerCase().includes(query);
+  });
+});
+
+document.addEventListener("DOMContentLoaded", () => {
+  const rulesList = document.querySelector("[data-rules-list]");
+  if (rulesList) {
+    const search = document.querySelector("[data-rule-search]");
+    const filters = [...document.querySelectorAll("[data-rule-filter]")];
+    const count = document.querySelector("[data-rule-count]");
+    let activeType = "all";
+    const applyRuleFilters = () => {
+      const query = search.value.trim().toLowerCase();
+      let visible = 0;
+      rulesList.querySelectorAll("[data-rule-card]").forEach(card => {
+        card.hidden = (activeType !== "all" && card.dataset.ruleType !== activeType) || !card.dataset.ruleSearch.includes(query);
+        if (!card.hidden) visible += 1;
+      });
+      count.textContent = `แสดง ${visible} กฎ`;
+    };
+    search.addEventListener("input", applyRuleFilters);
+    filters.forEach(button => button.addEventListener("click", () => {
+      filters.forEach(item => item.classList.toggle("active", item === button));
+      activeType = button.dataset.ruleFilter;
+      applyRuleFilters();
+    }));
+  }
+});
+
 document.addEventListener("DOMContentLoaded", () => {
   if (!document.querySelector("#map") || !window.ol) return;
   const key = document.querySelector(".shell").dataset.maptilerKey;
   const street = new ol.layer.Tile({ source: new ol.source.OSM() });
   const satellite = new ol.layer.Tile({ visible: false, source: new ol.source.XYZ({
     url: key ? `https://api.maptiler.com/tiles/satellite/{z}/{x}/{y}.jpg?key=${key}` : "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-    attributions: key ? "© MapTiler © OpenStreetMap contributors" : "© OpenStreetMap contributors"
+    attributions: key ? "© MapTiler © OpenStreetMap contributors" : "© OpenStreetMap contributors",
+    maxZoom: key ? 19 : 18,
+    wrapX: false
   })});
   const highlight = new ol.layer.Vector({ source: new ol.source.Vector(), style: new ol.style.Style({
-    stroke: new ol.style.Stroke({color:"#5ac5a9",width:5}), fill:new ol.style.Fill({color:"rgba(0,0,0,0)"}),
-    image:new ol.style.Circle({radius:8,fill:new ol.style.Fill({color:"#00a98f"}),stroke:new ol.style.Stroke({color:"white",width:3})})
+    stroke: new ol.style.Stroke({color:"#5f9279",width:5}), fill:new ol.style.Fill({color:"rgba(0,0,0,0)"}),
+    image:new ol.style.Circle({radius:8,fill:new ol.style.Fill({color:"#438a61"}),stroke:new ol.style.Stroke({color:"white",width:3})})
   })});
   const siblingBoundaryStyle=new ol.style.Style({
-      stroke:new ol.style.Stroke({color:"rgba(13,27,42,.9)",width:1.5}),
-      fill:new ol.style.Fill({color:"rgba(13,27,42,.25)"})
+      stroke:new ol.style.Stroke({color:"rgba(44,57,48,.9)",width:1.5}),
+      fill:new ol.style.Fill({color:"rgba(44,57,48,.25)"})
     });
-  const districtSubdistrictStyle=new ol.style.Style({stroke:new ol.style.Stroke({color:"rgba(13,27,42,.88)",width:1.25}),fill:new ol.style.Fill({color:"rgba(0,0,0,0)"})});
+  const districtSubdistrictStyle=new ol.style.Style({stroke:new ol.style.Stroke({color:"rgba(44,57,48,.88)",width:1.25}),fill:new ol.style.Fill({color:"rgba(0,0,0,0)"})});
   const siblingBoundaries = new ol.layer.Vector({
     source:new ol.source.Vector(),
     style:feature=>feature.get("districtOnly") ? districtSubdistrictStyle : siblingBoundaryStyle
   });
-  const districtBoundaryStyle=new ol.style.Style({stroke:new ol.style.Stroke({color:"rgba(13,27,42,.9)",width:2}),fill:new ol.style.Fill({color:"rgba(0,0,0,0)"})});
-  const dimmedDistrictStyle=new ol.style.Style({stroke:new ol.style.Stroke({color:"rgba(13,27,42,.9)",width:1.5}),fill:new ol.style.Fill({color:"rgba(13,27,42,.22)"})});
+  const districtBoundaryStyle=new ol.style.Style({stroke:new ol.style.Stroke({color:"rgba(44,57,48,.9)",width:2}),fill:new ol.style.Fill({color:"rgba(0,0,0,0)"})});
+  const dimmedDistrictStyle=new ol.style.Style({stroke:new ol.style.Stroke({color:"rgba(44,57,48,.9)",width:1.5}),fill:new ol.style.Fill({color:"rgba(44,57,48,.22)"})});
   const districtBoundaries = new ol.layer.Vector({
     source:new ol.source.Vector(),
     style:feature=>selectedFeatureData?.properties?.level==="district" && String(feature.getId())!==String(selectedDistrictCode) ? dimmedDistrictStyle : districtBoundaryStyle
   });
-  const overviewBoundaryStyle=new ol.style.Style({stroke:new ol.style.Stroke({color:"rgba(90,197,169,.8)",width:1.2}),fill:new ol.style.Fill({color:"rgba(90,197,169,.05)"})});
-  const selectedProvinceOverviewStyle=new ol.style.Style({stroke:new ol.style.Stroke({color:"rgba(90,197,169,.8)",width:1.2}),fill:new ol.style.Fill({color:"rgba(0,0,0,0)"})});
-  const dimmedProvinceStyle=new ol.style.Style({stroke:new ol.style.Stroke({color:"rgba(13,27,42,.78)",width:1.1}),fill:new ol.style.Fill({color:"rgba(13,27,42,.26)"})});
+  const overviewBoundaryStyle=new ol.style.Style({stroke:new ol.style.Stroke({color:"rgba(95,146,121,.8)",width:1.2}),fill:new ol.style.Fill({color:"rgba(95,146,121,.05)"})});
+  const selectedProvinceOverviewStyle=new ol.style.Style({stroke:new ol.style.Stroke({color:"rgba(95,146,121,.8)",width:1.2}),fill:new ol.style.Fill({color:"rgba(0,0,0,0)"})});
+  const dimmedProvinceStyle=new ol.style.Style({stroke:new ol.style.Stroke({color:"rgba(44,57,48,.78)",width:1.1}),fill:new ol.style.Fill({color:"rgba(44,57,48,.26)"})});
   const overviewBoundaries = new ol.layer.Vector({
     source:new ol.source.Vector(),
     style:feature=>{
@@ -39,7 +81,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // intentionally separate from the selected province/district/subdistrict.
   let areaSelectionFilterGeometry=null;
   const placeConfig = {
-    government:{color:"#2563eb",glyph:"building",icon:"account_balance"}, education:{color:"#f59e0b",glyph:"ส",icon:"school"}, health:{color:"#e11d48",glyph:"+",icon:"heart_plus"}, culture:{color:"#8b5cf6",glyph:"♜",icon:"folded_hands"}, tourism:{color:"#f97316",glyph:"★",icon:"star"}, transport:{color:"#0ea5a4",glyph:"↔",icon:"directions_car"}, service:{color:"#ec4899",glyph:"●",icon:"local_mall"}, emergency:{color:"#dc2626",glyph:"!",icon:"emergency_home"}
+    government:{color:"#2563a6",glyph:"building",icon:"account_balance"}, education:{color:"#d49a18",glyph:"ส",icon:"school"}, health:{color:"#d6455d",glyph:"+",icon:"heart_plus"}, culture:{color:"#7b57a6",glyph:"♜",icon:"folded_hands"}, tourism:{color:"#e06b2d",glyph:"★",icon:"star"}, transport:{color:"#168b8b",glyph:"↔",icon:"directions_car"}, service:{color:"#a34f85",glyph:"●",icon:"local_mall"}, emergency:{color:"#b4232f",glyph:"!",icon:"emergency_home"}
   };
   const placeCategoryTags={government:["government","municipality"],education:["school","university","library"],health:["hospital","clinic","pharmacy"],culture:["temple","mosque","church","museum"],tourism:["tourist attraction","hotel","park","viewpoint"],transport:["bus station","train station","pier","parking"],service:["restaurant","cafe","shopping","convenience"],emergency:["police","fire_station","rescue"]};
   const placeMarkerIcon = (color, glyph) => {
@@ -52,7 +94,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const isPlaceInsideManualSelection = feature => !areaSelectionFilterGeometry || areaSelectionFilterGeometry.intersectsCoordinate(feature.getGeometry().getCoordinates());
   const placeMarkerStyle = config => {
     const selectedStyle=new ol.style.Style({image:new ol.style.Icon({src:placeMarkerIcon(config.color,""),anchor:[0.5,1],anchorXUnits:"fraction",anchorYUnits:"fraction"}),text:new ol.style.Text({text:config.icon,font:'20px "Material Symbols Outlined"',fill:new ol.style.Fill({color:"#fff"}),offsetY:-25})});
-    const mutedStyle=new ol.style.Style({image:new ol.style.Icon({src:placeMarkerIcon("#94a3b8",""),anchor:[0.5,1],anchorXUnits:"fraction",anchorYUnits:"fraction"}),text:new ol.style.Text({text:config.icon,font:'20px "Material Symbols Outlined"',fill:new ol.style.Fill({color:"#fff"}),offsetY:-25})});
+    const mutedStyle=new ol.style.Style({image:new ol.style.Icon({src:placeMarkerIcon(config.color,""),opacity:.58,anchor:[0.5,1],anchorXUnits:"fraction",anchorYUnits:"fraction"}),text:new ol.style.Text({text:config.icon,font:'20px "Material Symbols Outlined"',fill:new ol.style.Fill({color:"rgba(255,255,255,.72)"}),offsetY:-25})});
     return feature=>isPlaceInsideManualSelection(feature) ? selectedStyle : mutedStyle;
   };
   const placeLayers = {};
@@ -62,36 +104,129 @@ document.addEventListener("DOMContentLoaded", () => {
       style:placeMarkerStyle(config)
     });
   });
-  const importedSelectedStyle=new ol.style.Style({image:new ol.style.Icon({src:placeMarkerIcon("#5ac5a9","+"),anchor:[0.5,1],anchorXUnits:"fraction",anchorYUnits:"fraction"})});
-  const importedMutedStyle=new ol.style.Style({image:new ol.style.Icon({src:placeMarkerIcon("#94a3b8","+"),anchor:[0.5,1],anchorXUnits:"fraction",anchorYUnits:"fraction"})});
+  const importedSelectedStyle=new ol.style.Style({image:new ol.style.Icon({src:placeMarkerIcon("#5f9279","+"),anchor:[0.5,1],anchorXUnits:"fraction",anchorYUnits:"fraction"})});
+  const importedMutedStyle=new ol.style.Style({image:new ol.style.Icon({src:placeMarkerIcon("#89796a","+"),anchor:[0.5,1],anchorXUnits:"fraction",anchorYUnits:"fraction"})});
   const importedPlacesLayer = new ol.layer.Vector({
     source:new ol.source.Vector(),
     style:feature=>isPlaceInsideManualSelection(feature) ? importedSelectedStyle : importedMutedStyle
   });
+  const importedDatasetLayer = new ol.layer.Vector({
+    source:new ol.source.Vector(),
+    style:feature=>feature.get("data_type")==="agencies"
+      ? placeMarkerStyle(placeConfig.government)(feature)
+      : feature.get("data_type")==="location_trackers"
+      ? new ol.style.Style({image:new ol.style.Circle({radius:9,fill:new ol.style.Fill({color:"#2f7fb8"}),stroke:new ol.style.Stroke({color:"#fff",width:3})}),text:new ol.style.Text({text:feature.get("name") || feature.get("sensor_id") || "",offsetY:-18,font:"600 11px sans-serif",fill:new ol.style.Fill({color:"#1f4f73"}),stroke:new ol.style.Stroke({color:"#fff",width:3})})})
+      : new ol.style.Style({image:new ol.style.Circle({radius:8,fill:new ol.style.Fill({color:"#795f94"}),stroke:new ol.style.Stroke({color:"#fff",width:2})})})
+  });
+  const villageBoundaryLayer = new ol.layer.Vector({
+    source:new ol.source.Vector(),
+    style:new ol.style.Style({
+      stroke:new ol.style.Stroke({color:"#355f7a",width:3}),
+      fill:new ol.style.Fill({color:"rgba(53,95,122,0)"}),
+      text:new ol.style.Text({font:"600 11px sans-serif",fill:new ol.style.Fill({color:"#674427"}),stroke:new ol.style.Stroke({color:"#fff",width:3}),overflow:true})
+    })
+  });
   const waterStationLayer = new ol.layer.Vector({
     source:new ol.source.Vector(),
     style:new ol.style.Style({
-      image:new ol.style.Circle({radius:7,fill:new ol.style.Fill({color:"#1677c8"}),stroke:new ol.style.Stroke({color:"#fff",width:2})})
+      image:new ol.style.Circle({radius:7,fill:new ol.style.Fill({color:"#438f86"}),stroke:new ol.style.Stroke({color:"#fff",width:2})})
     })
+  });
+  const cctvLayer = new ol.layer.Vector({
+    source:new ol.source.Vector(),
+    zIndex:20,
+    style:feature=>window.SmartTambonCctv?.markerStyle(feature.get("cctv_camera")?.status)
+  });
+  const activityLayer = new ol.layer.Vector({
+    source:new ol.source.Vector(),
+    zIndex:21,
+    style:feature=>window.SmartTambonActivities?.markerStyle(feature.get("activity"),()=>activityLayer.changed())
+  });
+  const hotspotLayer = new ol.layer.Vector({
+    source:new ol.source.Vector(),
+    zIndex:18,
+    style:feature=>window.SmartTambonHotspots?.markerStyle(feature.get("fire_hotspot"))
+  });
+  // GISTDA disaster layers: drought (DRI+) and flood map tiles, flood polygons and VIIRS hotspots.
+  const gistdaDroughtLayer = new ol.layer.Tile({ visible:false, opacity:.7, zIndex:12, source:window.SmartTambonGistda?.tileSource("drought") });
+  const gistdaFloodTileLayer = new ol.layer.Tile({ visible:false, opacity:.75, zIndex:13 });
+  const gistdaFloodLayer = new ol.layer.Vector({ source:new ol.source.Vector(), visible:false, zIndex:14, style:()=>window.SmartTambonGistda?.floodStyle });
+  const gistdaHotspotLayer = new ol.layer.Vector({ source:new ol.source.Vector(), visible:false, zIndex:17, style:()=>window.SmartTambonGistda?.hotspotStyle });
+  // Building footprints (vector tiles from the tile server set in system settings); drawn only when zoomed in.
+  const buildingTilesConfig=(()=>{ try { return JSON.parse(document.querySelector(".dashboard-shell")?.dataset.buildingTiles || "null"); } catch(_error) { return null; } })();
+  const buildings=window.SmartTambonBuildings?.createLayer(buildingTilesConfig) || { layer:new ol.layer.Vector({ visible:false }), ready:Promise.reject(new Error("ไม่พบโมดูลชั้นอาคาร")), select:()=>{}, minZoom:15 };
+  buildings.ready.catch(()=>{});
+  const buildingLayer=buildings.layer;
+  const disasterEventColors=JSON.parse(document.querySelector("[data-disaster-event-toggle]")?.dataset.colors || "{}");
+  const disasterEventLayer = new ol.layer.Vector({
+    source:new ol.source.Vector(),
+    visible:false,
+    zIndex:15,
+    // Draw large footprints first so small ones on top stay visible and clickable.
+    renderOrder:(a,b)=>ol.extent.getArea(b.getGeometry().getExtent())-ol.extent.getArea(a.getGeometry().getExtent()),
+    style:feature=>window.SmartTambonDisasterEvents?.style(feature.get("disaster_event"),disasterEventColors)
+  });
+  const projectLayer = new ol.layer.Vector({
+    source:new ol.source.Vector(),
+    zIndex:19,
+    style:feature=>window.SmartTambonProjects?.markerStyle(feature.get("project")?.status)
   });
   const areaSelectionLayer = new ol.layer.Vector({
     source:new ol.source.Vector(),
     style:new ol.style.Style({
-      stroke:new ol.style.Stroke({color:"#0b6b57",width:3,lineDash:[8,5]}),
-      fill:new ol.style.Fill({color:"rgba(90,197,169,.16)"}),
-      image:new ol.style.Circle({radius:7,fill:new ol.style.Fill({color:"#0b6b57"}),stroke:new ol.style.Stroke({color:"white",width:2})})
+      stroke:new ol.style.Stroke({color:"#438a61",width:3,lineDash:[8,5]}),
+      fill:new ol.style.Fill({color:"rgba(95,146,121,.16)"}),
+      image:new ol.style.Circle({radius:7,fill:new ol.style.Fill({color:"#438a61"}),stroke:new ol.style.Stroke({color:"white",width:2})})
     })
   });
   const areaSelectionDimLayer = new ol.layer.Vector({
     source:new ol.source.Vector(),
-    style:new ol.style.Style({fill:new ol.style.Fill({color:"rgba(9,35,59,.48)"})})
+    style:new ol.style.Style({fill:new ol.style.Fill({color:"rgba(44,57,48,.48)"})})
   });
   const areaSelectionEndpointsLayer = new ol.layer.Vector({
     source:new ol.source.Vector(),
-    style:new ol.style.Style({image:new ol.style.Circle({radius:7,fill:new ol.style.Fill({color:"#237d69"}),stroke:new ol.style.Stroke({color:"white",width:3})})})
+    style:new ol.style.Style({image:new ol.style.Circle({radius:7,fill:new ol.style.Fill({color:"#438a61"}),stroke:new ol.style.Stroke({color:"white",width:3})})})
   });
-  const map = new ol.Map({ target:"map", layers:[street,satellite,overviewBoundaries,districtBoundaries,siblingBoundaries,highlight,...Object.values(placeLayers),importedPlacesLayer,waterStationLayer,areaSelectionDimLayer,areaSelectionLayer,areaSelectionEndpointsLayer], view:new ol.View({center:ol.proj.fromLonLat([100.5018,13.7563]),zoom:6,minZoom:5}) });
+  const map = new ol.Map({ target:"map", layers:[street,satellite,overviewBoundaries,districtBoundaries,siblingBoundaries,highlight,villageBoundaryLayer,...Object.values(placeLayers),importedPlacesLayer,importedDatasetLayer,waterStationLayer,buildingLayer,gistdaDroughtLayer,gistdaFloodTileLayer,gistdaFloodLayer,disasterEventLayer,gistdaHotspotLayer,hotspotLayer,projectLayer,cctvLayer,activityLayer,areaSelectionDimLayer,areaSelectionLayer,areaSelectionEndpointsLayer], view:new ol.View({center:ol.proj.fromLonLat([100.5018,13.7563]),zoom:6,minZoom:5,maxZoom:19,extent:ol.proj.get("EPSG:3857").getExtent()}) });
   window.smartCityMap=map;
+  fetch("/api/imported_datasets",{headers:{Accept:"application/json"}}).then(response=>response.ok?response.json():null).then(data=>{
+    if(!data)return;
+    const features=new ol.format.GeoJSON().readFeatures(data,{featureProjection:"EPSG:3857"});
+    const villageBoundaries=features.filter(feature=>feature.get("data_type")==="village_boundaries");
+    villageBoundaryGeoJson={type:"FeatureCollection",features:data.features.filter(feature=>feature.properties?.data_type==="village_boundaries")};
+    villageBoundaries.forEach(feature=>feature.setStyle(new ol.style.Style({stroke:new ol.style.Stroke({color:"#355f7a",width:3}),fill:new ol.style.Fill({color:"rgba(53,95,122,0)"}),text:new ol.style.Text({text:feature.get("village_name") || `หมู่ ${feature.get("village_number") || ""}`,font:"600 11px sans-serif",fill:new ol.style.Fill({color:"#674427"}),stroke:new ol.style.Stroke({color:"#fff",width:3}),overflow:true})})));
+    villageBoundaryLayer.getSource().addFeatures(villageBoundaries);
+    importedDatasetLayer.getSource().addFeatures(features.filter(feature=>feature.get("data_type")!=="village_boundaries"));
+    if(cesiumMode) syncCesiumVillageBoundaries();
+    const trackerDatasetIds=new Set((data.datasets || []).filter(dataset=>dataset.data_type==="location_trackers").map(dataset=>dataset.id));
+    if(trackerDatasetIds.size) startLocationTrackerRefresh(trackerDatasetIds);
+  }).catch(error=>console.warn("Unable to load imported dataset layers",error));
+  // ข้อมูลตำแหน่งเป็นชั้นข้อมูลแบบ Realtime: ดึงตำแหน่งล่าสุดของอุปกรณ์มาขยับหมุดบนแผนที่เป็นระยะ
+  function startLocationTrackerRefresh(datasetIds){
+    const refresh=()=>fetch("/api/sensors?type=location",{headers:{Accept:"application/json"}}).then(response=>response.ok?response.json():[]).then(trackers=>{
+      const source=importedDatasetLayer.getSource();
+      trackers.forEach(tracker=>{
+        if(!datasetIds.has(tracker.dataset_id) || tracker.latitude==null || tracker.longitude==null) return;
+        const coordinate=ol.proj.fromLonLat([Number(tracker.longitude),Number(tracker.latitude)]);
+        const feature=source.getFeatures().find(item=>item.get("data_type")==="location_trackers" && item.get("dataset_id")===tracker.dataset_id && String(item.get("sensor_id"))===tracker.sensor_id);
+        if(feature){
+          feature.getGeometry().setCoordinates(coordinate);
+          feature.set("observed_at",tracker.latest?.observed_at);
+          feature.set("speed_kmh",tracker.latest?.speed_kmh);
+        }else{
+          source.addFeature(new ol.Feature({geometry:new ol.geom.Point(coordinate),data_type:"location_trackers",dataset_id:tracker.dataset_id,sensor_id:tracker.sensor_id,observed_at:tracker.latest?.observed_at,speed_kmh:tracker.latest?.speed_kmh}));
+        }
+      });
+    }).catch(error=>console.warn("Unable to refresh location trackers",error));
+    setInterval(()=>{ if(!document.hidden) refresh(); },15000);
+  }
+  const mapLayerList=document.querySelector(".layer-list");
+  if(mapLayerList && !mapLayerList.querySelector("[data-village-boundary-toggle]")){
+    const label=document.createElement("label");
+    label.innerHTML='<input type="checkbox" checked data-village-boundary-toggle><span class="layer-dot village-boundary"></span><b>ขอบเขตหมู่บ้าน</b><small>ข้อมูลที่บันทึก</small>';
+    mapLayerList.append(label);
+    label.querySelector("input").addEventListener("change",event=>{villageBoundaryVisible=event.target.checked;villageBoundaryLayer.setVisible(villageBoundaryVisible);if(cesiumVillageBoundaryDataSource)cesiumVillageBoundaryDataSource.show=villageBoundaryVisible;});
+  }
   const disasterWorkspace=document.querySelector(".disaster-workspace");
   if(disasterWorkspace){
     const disasterEventList=disasterWorkspace.querySelector(".disaster-event-list");
@@ -103,39 +238,24 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     const [lon,lat]=disasterWorkspace.dataset.disasterCenter.split(",").map(Number);
     const events={flood:{title:"น้ำเอ่อล้นตลิ่ง ชุมชนริมแม่น้ำ",location:"พื้นที่ริมน้ำ · วันนี้ 13:42",severity:"เร่งด่วน",point:[lon+.008,lat+.004],people:"1,840 คน",households:"612 หลัง",places:"8 แห่ง",shelters:"3 แห่ง",pumps:"12 เครื่อง",staff:"48 คน",water:"5,520 ลิตร",food:"5,520 มื้อ",kits:"612 ชุด",note:"เตรียมรองรับการอพยพและการช่วยเหลือภายใน 24 ชั่วโมง"},rain:{title:"ฝนตกหนักต่อเนื่อง",location:"เขตพื้นที่ลุ่มต่ำ · วันนี้ 11:15",severity:"เฝ้าระวัง",point:[lon-.01,lat+.006],people:"760 คน",households:"248 หลัง",places:"4 แห่ง",shelters:"1 แห่ง",pumps:"6 เครื่อง",staff:"24 คน",water:"2,280 ลิตร",food:"2,280 มื้อ",kits:"248 ชุด",note:"ติดตามฝนสะสมและเปิดเครื่องสูบน้ำในจุดเสี่ยง"},fire:{title:"ไฟไหม้หญ้าพื้นที่ว่าง",location:"แนวชุมชน · 2 ก.ย. 18:40",severity:"ติดตาม",point:[lon+.006,lat-.008],people:"120 คน",households:"36 หลัง",places:"1 แห่ง",shelters:"-",pumps:"-",staff:"18 คน",water:"1,000 ลิตร",food:"360 มื้อ",kits:"36 ชุด",note:"กันแนวไฟและเตรียมหน่วยสนับสนุนใกล้เคียง"}};
-    const source=new ol.source.Vector(), layer=new ol.layer.Vector({source,style:new ol.style.Style({image:new ol.style.Circle({radius:15,fill:new ol.style.Fill({color:"#ef4444"}),stroke:new ol.style.Stroke({color:"#fff",width:3})}),text:new ol.style.Text({text:"!",font:"700 16px sans-serif",fill:new ol.style.Fill({color:"#fff"})})})});map.addLayer(layer);
+    const source=new ol.source.Vector(), layer=new ol.layer.Vector({source,style:new ol.style.Style({image:new ol.style.Circle({radius:15,fill:new ol.style.Fill({color:"#b94050"}),stroke:new ol.style.Stroke({color:"#fff",width:3})}),text:new ol.style.Text({text:"!",font:"700 16px sans-serif",fill:new ol.style.Fill({color:"#fff"})})})});map.addLayer(layer);
     Object.entries(events).forEach(([id,event])=>source.addFeature(new ol.Feature({geometry:new ol.geom.Point(ol.proj.fromLonLat(event.point)),event:id})));
     const set=(id)=>{const event=events[id];document.querySelectorAll(".disaster-event").forEach(button=>button.classList.toggle("active",button.dataset.event===id));[["disaster-title",event.title],["disaster-location",event.location],["disaster-severity",event.severity],["impact-people",event.people],["impact-households",event.households],["impact-places",event.places],["resource-shelters",event.shelters],["resource-pumps",event.pumps],["resource-staff",event.staff],["resource-water",event.water],["resource-food",event.food],["resource-kits",event.kits],["preparedness-note",event.note],["disaster-map-note",`กำลังโฟกัส: ${event.location}`]].forEach(([key,value])=>{const node=document.querySelector(`#${key}`);if(node)node.textContent=value});map.getView().animate({center:ol.proj.fromLonLat(event.point),zoom:15,duration:500});};
     document.querySelectorAll(".disaster-event").forEach(button=>button.addEventListener("click",()=>set(button.dataset.event)));set("flood");
   }
   const overviewPage=document.querySelector(".page-overview");
   if(overviewPage){
-    const overviewKpis=[
-      {count:"8",title:"เหตุการณ์ทั้งหมดที่ได้รับแจ้ง",note:"ย้อนหลัง 24 ชั่วโมง",tone:"blue"},
-      {count:"6",title:"แจ้งเตือนเข้าวันนี้",note:"9 ก.ย. 2569",tone:"amber"},
-      {count:"6",title:"ยังไม่ได้รับการแก้ไข",note:"ต้องเร่งดำเนินการ",tone:"red"},
-      {count:"2",title:"แก้ไขเรียบร้อยแล้ว",note:"ปิดงานสำเร็จ",tone:"green"}
-    ];
-    overviewPage.querySelectorAll(".city-kpi-grid article").forEach((card,index)=>{
-      const data=overviewKpis[index];
-      if(!data) return;
-      card.querySelector("p").textContent=data.title;
-      card.querySelector("strong").textContent=data.count;
-      card.querySelector("small").textContent=data.note;
-    });
-    const taskItems=[
-      {level:"urgent",title:"น้ำท่วมขังในซอยหมู่ที่ 5",place:"ม.5 บ้านเนิน · ซอยโพธิ์",time:"แจ้งเมื่อ 15:45 น.",reporter:"นายสมชาย ใจดี · 08X-XXX-2481",team:"ทีมป้องกันและบรรเทาสาธารณภัย ชุด A",impact:"ประชาชนประมาณ 86 คน · 24 ครัวเรือน · ถนนชุมชน 1 สาย",detail:"พบปัญหาน้ำขังในพื้นที่ ส่งผลต่อการเดินทางและบ้านเรือนใกล้เคียง ต้องส่งเจ้าหน้าที่เข้าตรวจสอบและกั้นพื้นที่โดยเร็ว",next:"ตรวจสอบระดับน้ำของเขตต้นเหตุ, ช่วยเหลือประชาชนกลุ่มเปราะบางก่อน, จัดรถสูบน้ำและวางแนวกั้นน้ำ"},
-      {level:"urgent",title:"ต้นไม้ใหญ่โค่นขวางทางสัญจร",place:"ม.7 บ้านโคก · ถนนสายเก่า",time:"แจ้งเมื่อ 09:20 น.",reporter:"นางสาวจิราภา แก้วคำ · 08X-XXX-5762",team:"ทีมช่างโยธาและงานป้องกันฯ",impact:"ประชาชน 42 คน · ถนนชุมชน 1 สาย",detail:"ต้นไม้โค่นกีดขวางเส้นทางหลักของชุมชน ต้องตัดกิ่งและเปิดเส้นทางเพื่อให้รถฉุกเฉินผ่านได้",next:"กั้นจุดเสี่ยง, ประสานรถกระเช้า, ตรวจสอบสายไฟบริเวณใกล้เคียง"},
-      {level:"watch",title:"ไฟฟ้าขัดข้องบริเวณสี่แยกหมู่ที่ 3",place:"ม.3 ตำบลบางพลี",time:"แจ้งเมื่อ 11:05 น.",reporter:"ศูนย์รับแจ้งเหตุเทศบาล · 191",team:"ประสานการไฟฟ้าส่วนภูมิภาค",impact:"ไฟส่องสว่างสาธารณะ 12 จุด",detail:"ระบบไฟส่องสว่างริมถนนขัดข้องในช่วงฝนตก กำลังรอเจ้าหน้าที่เข้าตรวจสอบตู้ควบคุม",next:"ประสานผู้รับผิดชอบ, ตั้งป้ายเตือนผู้ใช้ถนน, ติดตามการแก้ไข"},
-      {level:"normal",title:"ตรวจสอบฝนสะสมพื้นที่ลุ่มต่ำ",place:"ม.2 บ้านริมน้ำ",time:"อัปเดตเมื่อ 13:10 น.",reporter:"สถานีวัดน้ำและฝนในพื้นที่",team:"ทีมเฝ้าระวังน้ำท่วม",impact:"พื้นที่เฝ้าระวัง 3 จุด",detail:"ปริมาณฝนสะสมสูงกว่าค่าเฉลี่ยเล็กน้อย ยังไม่พบผลกระทบต่อชุมชน",next:"ติดตามระดับน้ำทุก 30 นาที, แจ้งเตือนผู้นำชุมชนหากระดับสูงขึ้น"},
-      {level:"watch",title:"ตรวจสอบท่อระบายน้ำอุดตัน",place:"ม.4 บ้านตลาด · ถนนสายหลัก",time:"แจ้งเมื่อ 12:35 น.",reporter:"นายธนพล ศรีสุข · 08X-XXX-9124",team:"ทีมช่างโยธา",impact:"เสี่ยงน้ำขังบริเวณตลาดและทางแยก",detail:"พบเศษวัสดุอุดตันบริเวณตะแกรงรับน้ำ ต้องเร่งทำความสะอาดก่อนฝนตกช่วงเย็น",next:"ส่งทีมตรวจสอบพื้นที่, นำเครื่องมือทำความสะอาด, รายงานผลหลังดำเนินการ"},
-      {level:"normal",title:"ติดตามการจัดส่งน้ำดื่มชุมชน",place:"ม.6 บ้านคลอง · ศูนย์ชุมชน",time:"อัปเดตเมื่อ 10:40 น.",reporter:"เจ้าหน้าที่ศูนย์ประสานงาน",team:"ทีมสาธารณสุขและอาสาสมัคร",impact:"ครัวเรือนกลุ่มเปราะบาง 18 ครัวเรือน",detail:"เตรียมจัดส่งน้ำดื่มสำหรับผู้สูงอายุและผู้ป่วยติดเตียงตามแผนช่วยเหลือประจำวัน",next:"ยืนยันรายการรับน้ำดื่ม, ประสานอาสาสมัคร, บันทึกผลการส่งมอบ"}
-    ];
+    const overviewData=JSON.parse(document.querySelector("#overview-dashboard-data")?.textContent || "{}");
+    const taskItems=overviewData.tasks || [];
+    const taskFilterLabels={pending:"รอรับเรื่อง",in_progress:"กำลังดำเนินการ"};
+    const escapeOverview=(value)=>String(value ?? "").replace(/[&<>'"]/g,character=>({"&":"&amp;","<":"&lt;",">":"&gt;","'":"&#39;",'"':"&quot;"})[character]);
     const mapSection=document.querySelector("#map-section");
     if(mapSection){
       const taskPanel=document.createElement("section");
       taskPanel.className="overview-task-panel";
-      taskPanel.innerHTML=`<div class="overview-panel-heading"><div><h2>งานที่ต้องดำเนินการ</h2><p>เรียงตามระดับความเร่งด่วน</p></div><b>${taskItems.length} งาน</b></div><div class="overview-task-filters"><button class="active" data-task-filter="all">ทั้งหมด</button><button data-task-filter="urgent">ฉุกเฉิน</button><button data-task-filter="watch">ด่วน</button><button data-task-filter="normal">เฝ้าระวัง</button></div><div class="overview-task-list">${taskItems.map((task,index)=>`<button type="button" class="overview-task ${task.level}" data-task-index="${index}"><span class="task-status-dot"></span><span><b>${task.title}</b><small>⌖ ${task.place}</small><small>${task.time}</small></span><em>${task.level==="urgent"?"ฉุกเฉิน":task.level==="watch"?"ด่วน":"เฝ้าระวัง"}</em></button>`).join("")}</div>`;
+      const taskRows=taskItems.length ? taskItems.map((task,index)=>`<button type="button" class="overview-task ${task.level}" data-task-status="${task.status}" data-task-index="${index}"><span class="task-status-dot"></span><span class="task-content"><b>${escapeOverview(task.title)}</b><small class="task-location"><span class="material-symbols-outlined">location_on</span><span data-task-address>${escapeOverview(task.place)}</span></small><small class="task-time">แจ้งเมื่อ ${escapeOverview(task.time)}</small></span><span class="task-card-meta"><em class="task-severity ${task.level}">${escapeOverview(task.severity_label)}</em><strong class="task-state">${escapeOverview(task.status_label)}</strong></span></button>`).join("") : '<div class="overview-task-empty"><span class="material-symbols-outlined">task_alt</span><b>ไม่มีงานที่รอดำเนินการ</b><small>เหตุการณ์ทั้งหมดดำเนินการเรียบร้อยแล้ว</small></div>';
+      const taskFilters=Object.entries(taskFilterLabels).map(([status,label])=>`<button data-task-filter="${status}">${label} (${taskItems.filter(task=>task.status===status).length})</button>`).join("");
+      taskPanel.innerHTML=`<div class="overview-panel-heading"><div><h2>งานที่ต้องดำเนินการ</h2><p>รอรับเรื่องก่อน แล้วเรียงตามระดับความเร่งด่วน</p></div><b>${taskItems.length} งาน</b></div><div class="overview-task-filters"><button class="active" data-task-filter="all">ทั้งหมด (${taskItems.length})</button>${taskFilters}</div><div class="overview-task-list">${taskRows}</div>`;
       mapSection.prepend(taskPanel);
       taskPanel.classList.toggle("has-scroll",taskItems.length>4);
       if(taskItems.length>4){
@@ -149,67 +269,105 @@ document.addEventListener("DOMContentLoaded", () => {
         requestAnimationFrame(syncTaskPanelHeight);
         window.ResizeObserver && mapWrap && new ResizeObserver(syncTaskPanelHeight).observe(mapWrap);
       }
-      const taskStates=[
-        {name:"emergency",label:"ฉุกเฉิน"},
-        {name:"priority",label:"เร่งด่วน"},
-        {name:"watch",label:"เฝ้าระวัง"},
-        {name:"normal",label:"รอได้"},
-        {name:"priority",label:"เร่งด่วน"},
-        {name:"normal",label:"รอได้"}
-      ];
-      taskPanel.querySelector(".overview-task-filters").innerHTML='<button class="active" data-task-filter="all">ทั้งหมด</button><button data-task-filter="emergency">ฉุกเฉิน</button><button data-task-filter="priority">เร่งด่วน</button><button data-task-filter="watch">เฝ้าระวัง</button><button data-task-filter="normal">รอได้</button>';
-      taskPanel.querySelectorAll(".overview-task").forEach((button,index)=>{
-        const state=taskStates[index];
-        button.classList.remove("urgent","watch","normal");
-        button.classList.add(state.name);
-        button.dataset.taskState=state.name;
-        button.querySelector("em").textContent=state.label;
-        const taskContent=button.querySelector(".task-status-dot + span");
-        const taskDetails=taskContent?.querySelectorAll("small");
-        if(taskDetails?.length===2){
-          taskDetails[0].classList.add("task-location");
-          taskDetails[0].textContent=`สถานที่: ${taskItems[index].place}`;
-          taskDetails[1].classList.add("task-time");
-          const taskMeta=document.createElement("span");
-          taskMeta.className="task-meta";
-          const taskLevel=button.querySelector("em");
-          taskLevel.classList.add("task-level");
-          taskMeta.append(taskDetails[1]);
-          button.append(taskMeta,taskLevel);
-        }
-      });
       mapSection.classList.add("overview-map-workspace");
       const baseline=document.createElement("section");
       baseline.className="overview-baseline";
-      baseline.innerHTML=`<div class="overview-baseline-heading"><div><h2>ข้อมูลพื้นฐานของตำบล</h2><p>ข้อมูลสำหรับวางแผนและจัดสรรกำลัง</p></div><span>ข้อมูลสาธิต</span></div><div class="overview-baseline-grid"><article class="area-facts"><h3>ข้อมูลทั่วไปของตำบลบางนาค</h3><div class="fact-kpis"><div><b>48.7</b><small>ตร.กม.</small></div><div><b>18</b><small>หมู่บ้าน</small></div><div><b>2,310</b><small>ครัวเรือน</small></div></div><dl><div><dt>ประเภทพื้นที่</dt><dd>องค์การบริหารส่วนตำบล</dd></div><div><dt>อำเภอ</dt><dd>อำเภอเมืองนราธิวาส</dd></div></dl></article><article class="population-facts"><h3>ประชาชนและกลุ่มเปราะบาง</h3><strong>8,420 <small>คน</small></strong><div><span>ผู้สูงอายุ <b>1,245 คน</b></span><i class="amber" style="--value:74%"></i><span>ผู้ป่วยติดเตียง <b>92 คน</b></span><i class="red" style="--value:20%"></i><span>ผู้พิการ <b>134 คน</b></span><i class="purple" style="--value:32%"></i></div></article><article class="resource-facts"><h3>ทรัพยากรในตำบล</h3><div class="resource-status-grid"><div><span>💧 เครื่องสูบน้ำ</span><b>10 <small>/ 12 พร้อม</small></b><em>ไม่พร้อม 2</em></div><div><span>🚜 รถบรรทุกน้ำ</span><b>3 <small>/ 4 พร้อม</small></b><em>ไม่พร้อม 1</em></div><div><span>🚑 รถพยาบาล</span><b>2 <small>/ 3 พร้อม</small></b><em>ไม่พร้อม 1</em></div><div><span>⚡ เครื่องปั่นไฟ</span><b>5 <small>/ 6 พร้อม</small></b><em>ไม่พร้อม 1</em></div></div></article><article class="team-facts"><h3>ทีมงานในพื้นที่</h3><ul><li><span>ทีมกู้ภัย</span><b>42 <small>พร้อม 38 · ไม่พร้อม 4</small></b></li><li><span>ทีมสาธารณสุข</span><b>28 <small>พร้อม 26 · ไม่พร้อม 2</small></b></li><li><span>อาสาสมัคร อปพร.</span><b>36 <small>พร้อม 31 · ไม่พร้อม 5</small></b></li></ul></article></div>`;
-      baseline.querySelector(".resource-facts").innerHTML='<h3>ทรัพยากรในตำบล</h3><div class="resource-status-grid"><div><span>💧 เครื่องสูบน้ำ</span><b>พร้อมใช้งาน 10 เครื่อง</b><em>ไม่พร้อมใช้งาน 2 เครื่อง</em></div><div><span>🚜 รถบรรทุกน้ำ</span><b>พร้อมใช้งาน 3 คัน</b><em>ไม่พร้อมใช้งาน 1 คัน</em></div><div><span>🚑 รถพยาบาล</span><b>พร้อมใช้งาน 2 คัน</b><em>ไม่พร้อมใช้งาน 1 คัน</em></div><div><span>⚡ เครื่องปั่นไฟ</span><b>พร้อมใช้งาน 5 เครื่อง</b><em>ไม่พร้อมใช้งาน 1 เครื่อง</em></div></div>';
-      baseline.querySelector(".team-facts").innerHTML='<h3>ทีมงานในพื้นที่</h3><ul><li><span>ทีมกู้ภัย</span><b>พร้อมทำงาน 38 คน<small>ไม่พร้อมทำงาน 4 คน · รวม 42 คน</small></b></li><li><span>ทีมสาธารณสุข</span><b>พร้อมทำงาน 26 คน<small>ไม่พร้อมทำงาน 2 คน · รวม 28 คน</small></b></li><li><span>อาสาสมัคร อปพร.</span><b>พร้อมทำงาน 31 คน<small>ไม่พร้อมทำงาน 5 คน · รวม 36 คน</small></b></li></ul>';
-      baseline.querySelector(".resource-facts").innerHTML='<h3>ทรัพยากรในตำบล</h3><ul><li><span>💧 เครื่องสูบน้ำ</span><b><strong>10 พร้อม</strong><small>2 ไม่พร้อม</small></b></li><li><span>🚜 รถบรรทุกน้ำ</span><b><strong>3 พร้อม</strong><small>1 ไม่พร้อม</small></b></li><li><span>🚑 รถพยาบาล</span><b><strong>2 พร้อม</strong><small>1 ไม่พร้อม</small></b></li><li><span>⚡ เครื่องปั่นไฟ</span><b><strong>5 พร้อม</strong><small>1 ไม่พร้อม</small></b></li></ul>';
-      [12,4,3,6].forEach((total,index)=>{
-        const summary=baseline.querySelectorAll(".resource-facts li b")[index];
-        if(summary){ const totalLabel=document.createElement("span"); totalLabel.className="resource-total"; totalLabel.textContent=`ทั้งหมด ${total}`; summary.prepend(totalLabel); }
+      const overviewAreaName=overviewPage.dataset.areaName || "พื้นที่รับผิดชอบ";
+      const baselineData=overviewData.baseline || {};
+      const numberText=(value)=>Number(value || 0).toLocaleString("th-TH");
+      const populationAreas=baselineData.population_by_area || [];
+      const jurisdictionAreas=baselineData.jurisdiction || [];
+      const districtNames=[...new Set(jurisdictionAreas.map(area=>area.district_name).filter(Boolean))];
+      const subdistrictNames=[...new Set(jurisdictionAreas.flatMap(area=>(area.subdistricts || []).map(subdistrict=>subdistrict.name)).filter(Boolean))];
+      const jurisdictionSubdistrictCount=jurisdictionAreas.reduce((total,area)=>total+(area.subdistricts || []).length,0);
+      const villageNames=populationAreas.flatMap(area=>(area.villages || []).map(village=>`${village.village_number ? `หมู่ ${numberText(village.village_number)} ` : ""}${village.village_name || "ไม่ระบุชื่อหมู่บ้าน"}`));
+      const jurisdictionRows=`<div><dt>อำเภอ</dt><dd>${districtNames.length ? districtNames.map(escapeOverview).join(", ") : "ไม่ระบุ"}</dd></div><div><dt>ตำบล</dt><dd>${subdistrictNames.length ? subdistrictNames.map(escapeOverview).join(", ") : "ไม่ระบุ"}</dd></div><div><dt>หมู่บ้าน</dt><dd>${villageNames.length ? villageNames.map(escapeOverview).join(", ") : "ยังไม่มีข้อมูลหมู่บ้าน"}</dd></div>`;
+      const populationAreaRows=populationAreas.map((area,areaIndex)=>{const villages=area.villages || [];const totalSubdistrictPopulation=Math.max(Number(area.population)||0,1);return `<details class="population-subdistrict" ${areaIndex===0?"open":""}><summary><span><small>ตำบล</small><b>${escapeOverview(area.subdistrict_name)}</b></span><strong>${numberText(area.population)} <small>คน</small></strong><i class="material-symbols-outlined">expand_more</i></summary><div class="population-subdistrict-bars">${villages.map((village,index)=>`<div class="population-bar-row"><div><span>${village.village_number ? `หมู่ ${numberText(village.village_number)} · ` : ""}${escapeOverview(village.village_name)}</span><b>${numberText(village.population)} <small>คน</small></b></div><span class="population-bar-track"><i class="bar-color-${index%5}" style="width:${Math.max(2,(Number(village.population)||0)/totalSubdistrictPopulation*100)}%"></i></span></div>`).join("")}</div></details>`}).join("") || '<p class="overview-data-empty">ยังไม่มีชุดข้อมูลประชากรที่นำเข้า</p>';
+      const resourceRows=(baselineData.resources || []).map(row=>`<li><span>${escapeOverview(row.name)}</span><b><span class="resource-total">ทั้งหมด ${numberText(row.total)} ${escapeOverview(row.unit)}</span><small>ไม่พร้อม ${numberText(row.unavailable)} ${escapeOverview(row.unit)}</small><strong>พร้อม ${numberText(row.ready)} ${escapeOverview(row.unit)}</strong></b></li>`).join("") || '<li class="overview-data-empty">ยังไม่มีข้อมูลทรัพยากร</li>';
+      const teamRows=(baselineData.teams || []).map(row=>`<li><span>${escapeOverview(row.name)}</span><b><span class="team-total">ทั้งหมด ${numberText(row.total)} คน</span><small>ไม่พร้อม ${numberText(row.unavailable)} คน</small><strong>พร้อม ${numberText(row.ready)} คน</strong></b></li>`).join("") || '<li class="overview-data-empty">ยังไม่มีข้อมูลทีมปฏิบัติงาน</li>';
+      baseline.innerHTML=`<div class="overview-baseline-heading"><div><h2>ข้อมูลพื้นฐานของตำบล</h2><p>ข้อมูลจริงจากชุดข้อมูลที่เปิดใช้งานล่าสุด</p></div></div><div class="overview-baseline-grid"><article class="area-facts"><h3 data-overview-area-heading>ข้อมูลทั่วไปของพื้นที่</h3><div class="fact-kpis"><div><b>${numberText(baselineData.area_sq_km)}</b><small>ตร.กม.<br>พื้นที่ทั้งหมด</small></div><div><b>${numberText(jurisdictionSubdistrictCount)}</b><small>ตำบล<br>พื้นที่รับผิดชอบ</small></div><div><b>${numberText(baselineData.villages)}</b><small>หมู่บ้าน<br>พื้นที่ดูแล</small></div></div><dl><div><dt>ประเภทองค์กร</dt><dd>${escapeOverview(baselineData.organization_type || "ยังไม่ระบุ")}</dd></div><div><dt>พื้นที่ติดต่อ</dt><dd data-overview-area-name></dd></div>${jurisdictionRows}</dl></article><article class="population-facts population-dashboard"><h3>ประชากรในพื้นที่รับผิดชอบ</h3><strong class="population-grand-total">${numberText(baselineData.population)} <small>คนทั้งหมด</small></strong><div class="population-bar-list">${populationAreaRows}</div></article><article class="resource-facts"><h3>ทรัพยากรในตำบล</h3><ul>${resourceRows}</ul></article><article class="team-facts"><h3>ทีมงานในพื้นที่</h3><ul>${teamRows}</ul></article></div>`;
+      baseline.querySelector("[data-overview-area-heading]").textContent=`ข้อมูลทั่วไปของ${overviewAreaName}`;
+      baseline.querySelector("[data-overview-area-name]").textContent=overviewAreaName;
+      const environmentData=overviewData.environment || [];
+      const observedTime=(value)=>{
+        if(!value) return "ไม่ระบุเวลา";
+        const parts=Object.fromEntries(new Intl.DateTimeFormat("th-TH-u-nu-latn",{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",hourCycle:"h23",timeZone:"Asia/Bangkok"}).formatToParts(new Date(value)).map(part=>[part.type,part.value]));
+        return `${parts.day} ${parts.month} ${parts.year} ${parts.hour}:${parts.minute} น.`;
+      };
+      const hasMetricValue=(row,key)=>row[key]!==null&&row[key]!==undefined&&row[key]!==""&&Number.isFinite(Number(row[key]));
+      const metricSummary=(key)=>environmentData.filter(row=>hasMetricValue(row,key)).sort((a,b)=>Number(b[key])-Number(a[key]));
+      const pm25Rows=environmentData.filter(row=>hasMetricValue(row,"pm25")).sort((a,b)=>{
+        const sourceRank=row=>({own_sensor:0,thaiwater:1,gistda:2}[row.pm25_source]??3);
+        return sourceRank(a)-sourceRank(b)||Number(b.pm25)-Number(a.pm25);
       });
-      baseline.querySelector(".team-facts").innerHTML='<h3>ทีมงานในพื้นที่</h3><ul><li><span>ทีมกู้ภัย</span><b><span class="team-total">ทั้งหมด 42</span><strong>38 พร้อม</strong><small>4 ไม่พร้อม</small></b></li><li><span>ทีมสาธารณสุข</span><b><span class="team-total">ทั้งหมด 28</span><strong>26 พร้อม</strong><small>2 ไม่พร้อม</small></b></li><li><span>อาสาสมัคร อปพร.</span><b><span class="team-total">ทั้งหมด 36</span><strong>31 พร้อม</strong><small>5 ไม่พร้อม</small></b></li></ul>';
+      const temperatureRows=metricSummary("temperature_c");
+      const rainRows=environmentData.filter(row=>hasMetricValue(row,"rain_24h_mm")).sort((a,b)=>{
+        const sourceRank=row=>row.rain_source==="dwr"?0:1;
+        return sourceRank(a)-sourceRank(b)||Number(b.rain_24h_mm)-Number(a.rain_24h_mm);
+      });
+      const pm25Status=(value)=>value>75?["มีผลกระทบต่อสุขภาพมาก","pm-danger"]:value>37.5?["มีผลกระทบต่อสุขภาพ","pm-unhealthy"]:value>25?["ปานกลาง","pm-moderate"]:value>15?["ดี","pm-good"]:["ดีมาก","pm-very-good"];
+      const temperatureStatus=(value)=>value>=40?["ร้อนจัด","danger"]:value>=35?["อากาศร้อน","watch"]:["ปกติ","safe"];
+      const rainStatus=(value)=>value>90?["ฝนตกหนักมาก","danger"]:value>35?["ฝนตกหนัก","danger"]:value>10?["ฝนปานกลาง","watch"]:value>0?["ฝนเล็กน้อย","safe"]:["ไม่มีฝน","safe"];
+      const environmentMetric=(options)=>{
+        const rows=options.rows, highest=rows[0];
+        if(!highest) return `<article class="environment-summary-card unavailable"><span class="material-symbols-outlined">${options.icon}</span><div><h3>${options.title}</h3><strong>ยังไม่มีข้อมูล</strong><p>ระบบจะลองดึงข้อมูลอีกครั้งในรอบถัดไป</p></div></article>`;
+        const [status,tone]=options.status(Number(highest[options.key]));
+        const stationName=options.stationKey&&highest[options.stationKey];
+        const measuredSource=options.sourceKey&&["dwr","thaiwater","own_sensor"].includes(highest[options.sourceValueKey]);
+        const areaLabel=measuredSource ? `สถานีในตำบล${escapeOverview(highest.subdistrict_name)}` : environmentData.length===1 ? `ตำบล${escapeOverview(highest.subdistrict_name)}` : `สูงสุดที่ตำบล${escapeOverview(highest.subdistrict_name)}`;
+        const sourceLabel=options.sourceKey&&highest[options.sourceKey] ? `<small class="environment-source">${escapeOverview(highest[options.sourceKey])}${stationName?` · ${escapeOverview(stationName)}`:""}</small>` : "";
+        const viewAll=environmentData.length>1 ? `<button type="button" class="environment-view-all" data-environment-metric="${options.key}">ดูข้อมูลทั้งหมด <i class="material-symbols-outlined">arrow_forward</i></button>` : "";
+        return `<article class="environment-summary-card ${tone}"><span class="material-symbols-outlined">${options.icon}</span><div class="environment-card-content"><h3>${options.title}</h3><strong>${numberText(highest[options.key])} <small>${options.unit}</small></strong><p>${areaLabel}</p>${sourceLabel}</div><aside class="environment-card-meta"><em>${status}</em><small class="environment-updated">อัปเดต ${observedTime(highest[options.timeKey])}${highest.stale&&highest.rain_source!=="dwr"?" · ข้อมูลล่าสุดที่มี":""}</small></aside>${viewAll}</article>`;
+      };
+      const environmentMetrics=[
+        {title:"PM2.5 ชั่วโมงล่าสุด",icon:"air",rows:pm25Rows,key:"pm25",unit:"µg/m³",timeKey:"pm25_observed_at",sourceKey:"pm25_source_label",sourceValueKey:"pm25_source",stationKey:"pm25_station_name",status:pm25Status},
+        {title:"อุณหภูมิ",icon:"thermostat",rows:temperatureRows,key:"temperature_c",unit:"°C",timeKey:"temperature_observed_at",sourceKey:"temperature_source_label",sourceValueKey:"temperature_source",stationKey:"temperature_station_name",status:temperatureStatus},
+        {title:"ปริมาณฝน",icon:"rainy",rows:rainRows,key:"rain_24h_mm",unit:"มม.",timeKey:"rain_observed_at",sourceKey:"rain_source_label",sourceValueKey:"rain_source",stationKey:"rain_station_name",status:rainStatus}
+      ];
+      const environmentalSection=document.createElement("section");
+      environmentalSection.className="overview-environment";
+      environmentalSection.innerHTML=`<div class="overview-environment-heading"><div><h2>สภาพอากาศและคุณภาพอากาศในพื้นที่</h2><p>ข้อมูลรายตำบล อัปเดตทุก 15 นาที</p></div><small>แหล่งข้อมูลระบุแยกในการ์ดแต่ละรายการ</small></div><div class="overview-environment-grid">${environmentMetrics.map(environmentMetric).join("")}</div>`;
+      const environmentDialog=document.createElement("dialog");
+      environmentDialog.className="environment-dialog";
+      document.body.append(environmentDialog);
+      environmentDialog.addEventListener("click",event=>{
+        if(event.target!==environmentDialog)return;
+        const bounds=environmentDialog.getBoundingClientRect();
+        const clickedOutside=event.clientX<bounds.left||event.clientX>bounds.right||event.clientY<bounds.top||event.clientY>bounds.bottom;
+        if(clickedOutside)environmentDialog.close();
+      });
+      const showEnvironmentDetails=(metric)=>{
+        const rows=[...environmentData].sort((a,b)=>String(a.subdistrict_name).localeCompare(String(b.subdistrict_name),"th"));
+        environmentDialog.innerHTML=`<div class="environment-dialog-heading"><div><span class="material-symbols-outlined">${metric.icon}</span><div><h2>${metric.title}</h2><p>ข้อมูลทุกตำบลในพื้นที่รับผิดชอบ</p></div></div><button type="button" aria-label="ปิด">×</button></div><div class="environment-dialog-list">${rows.map(row=>{const available=hasMetricValue(row,metric.key);const value=available?Number(row[metric.key]):null;const status=available?metric.status(value):["ไม่มีข้อมูล","unavailable"];const stationName=metric.stationKey&&row[metric.stationKey];const stationId=metric.key==="pm25"?row.pm25_station_id:row.rain_station_code;const source=metric.sourceKey&&row[metric.sourceKey]?`<small class="environment-dialog-source">${escapeOverview(row[metric.sourceKey])}${stationName?` · ${escapeOverview(stationName)}${stationId?` (${escapeOverview(stationId)})`:""}`:""}</small>`:"";return `<article><div><b>ตำบล${escapeOverview(row.subdistrict_name)}</b><small>อัปเดต ${observedTime(row[metric.timeKey])}${row.stale&&!["dwr","thaiwater","own_sensor"].includes(row[metric.sourceValueKey])?" · ข้อมูลล่าสุดที่มี":""}</small>${source}</div><strong>${available?numberText(value):"—"} <small>${available?metric.unit:""}</small></strong><em class="${status[1]}">${status[0]}</em></article>`}).join("")}</div>`;
+        environmentDialog.showModal();
+        environmentDialog.querySelector(".environment-dialog-heading button")?.addEventListener("click",()=>environmentDialog.close());
+      };
+      environmentalSection.querySelectorAll("[data-environment-metric]").forEach(button=>button.addEventListener("click",()=>{const metric=environmentMetrics.find(item=>item.key===button.dataset.environmentMetric);if(metric)showEnvironmentDetails(metric)}));
       const dailyStatus=document.createElement("section");
       dailyStatus.className="daily-status-card";
-      dailyStatus.innerHTML='<div class="daily-status-heading"><div><h2>สถานะภัยในพื้นที่ตอนนี้</h2><p>สรุปภาพรวมภัยที่ต้องติดตามในเขตรับผิดชอบ</p></div><button type="button">ดูรายละเอียดทั้งหมด →</button></div><div class="daily-status-list"><article class="danger"><i>≋</i><div><b>น้ำท่วม</b><small>2 จุดต้องเฝ้าระวัง</small><em>มีเหตุการณ์</em></div></article><article class="safe"><i>♨</i><div><b>ไฟป่า</b><small>ไม่มีรายงานเหตุ</small><em>ปกติ</em></div></article><article class="watch"><i>≋</i><div><b>วาตภัย</b><small>1 จุดกำลังเฝ้าระวัง</small><em>มีเหตุการณ์</em></div></article><article class="safe"><i>△</i><div><b>ดินถล่ม</b><small>ไม่มีพื้นที่เสี่ยง</small><em>ปกติ</em></div></article><article class="safe"><i>☀</i><div><b>อากาศร้อน</b><small>อุณหภูมิ 34°C</small><em>ปกติ</em></div></article><article class="watch"><i>♬</i><div><b>ฝนตกหนัก</b><small>ฝนสะสม 68.5 มม.</small><em>เฝ้าระวัง</em></div></article></div>';
-      mapSection.after(dailyStatus);
-      dailyStatus.after(baseline);
+      const hazardRows=(overviewData.hazards || []).map(hazard=>`<article class="${hazard.tone}"><i class="material-symbols-outlined">${hazard.icon}</i><div><b>${escapeOverview(hazard.name)}</b><small>${escapeOverview(hazard.detail || (hazard.count ? `${numberText(hazard.count)} เหตุการณ์` : "ไม่มีรายงานเหตุ"))}</small><em>${escapeOverview(hazard.status_label || (hazard.count ? "มีเหตุการณ์" : "ปกติ"))}</em></div></article>`).join("");
+      dailyStatus.innerHTML=`<div class="daily-status-heading"><div><h2>สถานะภัยในพื้นที่ตอนนี้</h2></div></div><div class="daily-status-list">${hazardRows}</div>`;
+      mapSection.before(dailyStatus);
+      mapSection.after(baseline);
+      mapSection.after(environmentalSection);
       const dialog=document.createElement("dialog");
       dialog.className="overview-task-dialog";
       document.body.append(dialog);
-      const showTask=(task)=>{dialog.innerHTML=`<button type="button" class="overview-dialog-close" aria-label="ปิด">×</button><header><span class="${task.level}">${task.level==="urgent"?"ฉุกเฉิน":task.level==="watch"?"ด่วน":"เฝ้าระวัง"}</span><small>รหัสเหตุการณ์ INC-2569-${String(taskItems.indexOf(task)+1).padStart(3,"0")}</small><h2>${task.title}</h2><p>⌖ ${task.place} · ${task.time}</p></header><div class="overview-dialog-grid"><section><h3>รายละเอียดเหตุที่ได้รับแจ้ง</h3><dl><div><dt>ผู้แจ้งเหตุ</dt><dd>${task.reporter}</dd></div><div><dt>ช่องทางรับแจ้ง</dt><dd>สายด่วน อบต. / เจ้าหน้าที่บันทึกเข้าระบบ</dd></div><div><dt>รายละเอียด</dt><dd>${task.detail}</dd></div><div><dt>ผลกระทบเบื้องต้น</dt><dd>${task.impact}</dd></div></dl></section><section><h3>การดำเนินงาน</h3><dl><div><dt>สถานะ</dt><dd>รอรับเรื่อง</dd></div><div><dt>ผู้รับผิดชอบหลัก</dt><dd>${task.team}</dd></div></dl><h4>สิ่งที่ต้องทำต่อ</h4><ul>${task.next.split(", ").map(item=>`<li>${item}</li>`).join("")}</ul></section></div>`;dialog.showModal();dialog.querySelector(".overview-dialog-close")?.addEventListener("click",()=>dialog.close())};
+      const showTask=(task)=>{dialog.innerHTML=`<button type="button" class="overview-dialog-close" aria-label="ปิด">×</button><header><span class="${task.level}">${escapeOverview(task.severity_label)}</span><small>รหัสเหตุการณ์ ${escapeOverview(task.reference_code)}</small><h2>${escapeOverview(task.title)}</h2><p>ที่อยู่โดยประมาณ: ${escapeOverview(task.place)} · ${escapeOverview(task.time)}</p></header><div class="overview-dialog-grid"><section><h3>รายละเอียดเหตุที่ได้รับแจ้ง</h3><dl><div><dt>ผู้แจ้งเหตุ</dt><dd>${escapeOverview(task.reporter)}</dd></div><div><dt>รายละเอียด</dt><dd>${escapeOverview(task.detail)}</dd></div><div><dt>ผลกระทบเบื้องต้น</dt><dd>${escapeOverview(task.impact)}</dd></div></dl></section><section><h3>การดำเนินงาน</h3><dl><div><dt>สถานะ</dt><dd>${escapeOverview(task.status_label)}</dd></div><div><dt>ผู้รับผิดชอบหลัก</dt><dd>${escapeOverview(task.team)}</dd></div></dl><h4>สิ่งที่ต้องทำต่อ</h4><ul>${(task.next || []).map(item=>`<li>${escapeOverview(item)}</li>`).join("")}</ul></section></div>`;dialog.showModal();dialog.querySelector(".overview-dialog-close")?.addEventListener("click",()=>dialog.close())};
       taskPanel.querySelectorAll(".overview-task").forEach(button=>button.addEventListener("click",()=>showTask(taskItems[Number(button.dataset.taskIndex)])));
-      taskPanel.addEventListener("click",event=>{
-        const button=event.target.closest(".overview-task");
-        if(!button) return;
-        const state=taskStates[Number(button.dataset.taskIndex)];
-        window.setTimeout(()=>{
-          const status=dialog.querySelector("header>span");
-          if(status){ status.className=state.name; status.textContent=state.label; }
-        });
+      taskPanel.querySelectorAll("[data-task-filter]").forEach(button=>button.addEventListener("click",()=>{taskPanel.querySelectorAll("[data-task-filter]").forEach(item=>item.classList.toggle("active",item===button));taskPanel.querySelectorAll(".overview-task").forEach(task=>task.hidden=button.dataset.taskFilter!=="all"&&task.dataset.taskStatus!==button.dataset.taskFilter)}));
+      taskItems.forEach(async(task,index)=>{
+        if(task.approximate_address || !Number.isFinite(Number(task.latitude)) || !Number.isFinite(Number(task.longitude))) return;
+        try{
+          const response=await fetch(`/api/reverse_geocode?lat=${encodeURIComponent(task.latitude)}&lon=${encodeURIComponent(task.longitude)}`,{headers:{Accept:"application/json"}});
+          const result=await response.json();
+          if(!response.ok || !result.address) return;
+          task.place=result.address;
+          task.approximate_address=true;
+          const location=taskPanel.querySelector(`.overview-task[data-task-index="${index}"] [data-task-address]`);
+          if(location) location.textContent=result.address;
+        }catch(_error){ /* Keep the stored location text when reverse geocoding is unavailable. */ }
       });
-      taskPanel.querySelectorAll("[data-task-filter]").forEach(button=>button.addEventListener("click",()=>{taskPanel.querySelectorAll("[data-task-filter]").forEach(item=>item.classList.toggle("active",item===button));taskPanel.querySelectorAll(".overview-task").forEach(task=>task.hidden=button.dataset.taskFilter!=="all"&&task.classList.contains(button.dataset.taskFilter)===false)}));
     }
   }
   const terrainSourceNotice=document.createElement("a");
@@ -223,7 +381,7 @@ document.addEventListener("DOMContentLoaded", () => {
   terrainElevationLegend.id="terrain-elevation-legend";
   terrainElevationLegend.innerHTML='<div class="terrain-legend-heading"><b>สีและเงาตามระดับความสูง</b><button type="button" id="terrain-color-toggle" class="terrain-switch is-on" role="switch" aria-checked="true" aria-label="เปิดหรือปิดสีแสดงระดับความสูง"><span></span></button></div><span class="terrain-gradient"></span><div><small>0 ม.</small><small>100</small><small>250</small><small>500</small><small>1,000+ ม.</small></div>';
   document.querySelector(".map-wrap").appendChild(terrainElevationLegend);
-  let cesiumViewer, cesiumBoundaryDataSource, cesiumSiblingBoundaryDataSource, cesiumProvinceBoundaryDataSource, cesiumPickHandler, terrainColorLayer, floodDataSource, floodStartEntity, floodStart, floodPicking=false, cesiumMode=false, terrainColorEnabled=true, selectedFeatureData, lastFloodAnalysis=null, cesiumPlaceVersion=0, cesiumBoundaryVersion=0;
+  let cesiumViewer, cesiumBoundaryDataSource, cesiumSiblingBoundaryDataSource, cesiumProvinceBoundaryDataSource, cesiumVillageBoundaryDataSource, cesiumPickHandler, terrainColorLayer, floodDataSource, floodStartEntity, floodStart, floodPicking=false, cesiumMode=false, terrainColorEnabled=true, villageBoundaryVisible=true, villageBoundaryGeoJson=null, selectedFeatureData, lastFloodAnalysis=null, cesiumPlaceVersion=0, cesiumBoundaryVersion=0;
   const cesiumPlaceEntities=[];
   const cesiumBoundaryPayloadCache=new Map();
   const selectedAreaPayloadCache=new Map();
@@ -231,7 +389,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const terrainTileCache=new Map();
   try {
     Object.keys(sessionStorage)
-      .filter(key=>key.startsWith("smart-city:selected-area:"))
+      .filter(key=>key.startsWith("smart-tambon:selected-area:"))
       .forEach(key=>sessionStorage.removeItem(key));
   } catch (_) { /* Browser storage may be unavailable. */ }
   const terrainTileUrl=(x,y,level)=>`/api/terrain_tiles/${level}/${x}/${y}`;
@@ -292,6 +450,8 @@ document.addEventListener("DOMContentLoaded", () => {
     cesiumViewer.scene.screenSpaceCameraController.enableCollisionDetection=true;
     cesiumViewer.scene.screenSpaceCameraController.minimumZoomDistance=1_200;
     cesiumViewer.scene.screenSpaceCameraController.maximumZoomDistance=4_000_000;
+    cesiumViewer.scene.globe.baseColor=Cesium.Color.fromCssColorString("#d8cfbd");
+    cesiumViewer.scene.backgroundColor=Cesium.Color.fromCssColorString("#d8cfbd");
     const terrainColorProvider=new Cesium.UrlTemplateImageryProvider({url:"/api/terrain_color_tiles/{z}/{x}/{y}?palette=green-v7",tilingScheme:new Cesium.WebMercatorTilingScheme(),maximumLevel:12,credit:new Cesium.Credit("Elevation colors: AWS Open Data Terrain Tiles")});
     terrainColorLayer=new Cesium.ImageryLayer(terrainColorProvider,{alpha:0.58,show:terrainColorEnabled});
     cesiumViewer.imageryLayers.add(terrainColorLayer);
@@ -311,7 +471,7 @@ document.addEventListener("DOMContentLoaded", () => {
         name:place.name,
         position:Cesium.Cartesian3.fromDegrees(longitude,latitude,3),
         point:{
-          pixelSize:10,color:colors[place.category] || Cesium.Color.fromCssColorString("#5ac5a9"),
+          pixelSize:10,color:colors[place.category] || Cesium.Color.fromCssColorString("#5f9279"),
           outlineColor:Cesium.Color.WHITE,outlineWidth:2,
           heightReference:Cesium.HeightReference.RELATIVE_TO_GROUND,
           disableDepthTestDistance:Number.POSITIVE_INFINITY
@@ -355,7 +515,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if(cesiumSiblingBoundaryDataSource) cesiumViewer.dataSources.remove(cesiumSiblingBoundaryDataSource,true);
     if(cesiumProvinceBoundaryDataSource) cesiumViewer.dataSources.remove(cesiumProvinceBoundaryDataSource,true);
     const selectedIsProvince=selectedFeatureData.properties?.level==="province";
-    const selectedColor=Cesium.Color.fromCssColorString("#5ac5a9");
+    const selectedColor=Cesium.Color.fromCssColorString("#5f9279");
     cesiumBoundaryDataSource=await Cesium.GeoJsonDataSource.load(selectedFeatureData,{clampToGround:true,stroke:selectedColor,fill:Cesium.Color.TRANSPARENT,strokeWidth:selectedIsProvince ? 5 : 4});
     drapeBoundaryOnTerrain(cesiumBoundaryDataSource);
     appendTerrainOutlines(cesiumBoundaryDataSource,selectedFeatureData,selectedColor,selectedIsProvince ? 5 : 4);
@@ -371,13 +531,13 @@ document.addEventListener("DOMContentLoaded", () => {
           fetchCesiumBoundary(`/api/provinces/${selectedProvinceId}/districts?geometry=1&simplified=3d`)
         ]);
         if(version!==cesiumBoundaryVersion) return;
-        cesiumProvinceBoundaryDataSource=await Cesium.GeoJsonDataSource.load(districts,{clampToGround:true,stroke:Cesium.Color.fromCssColorString("#0d1b2a").withAlpha(.9),fill:Cesium.Color.TRANSPARENT,strokeWidth:2});
+        cesiumProvinceBoundaryDataSource=await Cesium.GeoJsonDataSource.load(districts,{clampToGround:true,stroke:Cesium.Color.fromCssColorString("#2c3930").withAlpha(.9),fill:Cesium.Color.TRANSPARENT,strokeWidth:2});
         drapeBoundaryOnTerrain(cesiumProvinceBoundaryDataSource);
-        appendTerrainOutlines(cesiumProvinceBoundaryDataSource,districts,Cesium.Color.fromCssColorString("#0d1b2a").withAlpha(.9),2);
+        appendTerrainOutlines(cesiumProvinceBoundaryDataSource,districts,Cesium.Color.fromCssColorString("#2c3930").withAlpha(.9),2);
         if(version!==cesiumBoundaryVersion) return;
         cesiumViewer.dataSources.add(cesiumProvinceBoundaryDataSource);
         const otherProvinces={...provinces,features:provinces.features.filter(feature=>String(feature.id)!==String(selectedProvinceId))};
-        cesiumSiblingBoundaryDataSource=await Cesium.GeoJsonDataSource.load(otherProvinces,{clampToGround:true,stroke:Cesium.Color.fromCssColorString("#0d1b2a").withAlpha(.78),fill:Cesium.Color.fromCssColorString("#0d1b2a").withAlpha(.26),strokeWidth:1.1});
+        cesiumSiblingBoundaryDataSource=await Cesium.GeoJsonDataSource.load(otherProvinces,{clampToGround:true,stroke:Cesium.Color.fromCssColorString("#2c3930").withAlpha(.78),fill:Cesium.Color.fromCssColorString("#2c3930").withAlpha(.26),strokeWidth:1.1});
         drapeBoundaryOnTerrain(cesiumSiblingBoundaryDataSource);
         if(version!==cesiumBoundaryVersion) return;
         cesiumViewer.dataSources.add(cesiumSiblingBoundaryDataSource);
@@ -392,14 +552,14 @@ document.addEventListener("DOMContentLoaded", () => {
         ]);
         if(version!==cesiumBoundaryVersion) return;
         const otherDistricts={...districts,features:districts.features.filter(feature=>String(feature.id)!==String(selectedDistrictCode))};
-        cesiumSiblingBoundaryDataSource=await Cesium.GeoJsonDataSource.load(otherDistricts,{clampToGround:true,stroke:Cesium.Color.fromCssColorString("#0d1b2a").withAlpha(.9),fill:Cesium.Color.fromCssColorString("#0d1b2a").withAlpha(.22),strokeWidth:1.5});
+        cesiumSiblingBoundaryDataSource=await Cesium.GeoJsonDataSource.load(otherDistricts,{clampToGround:true,stroke:Cesium.Color.fromCssColorString("#2c3930").withAlpha(.9),fill:Cesium.Color.fromCssColorString("#2c3930").withAlpha(.22),strokeWidth:1.5});
         drapeBoundaryOnTerrain(cesiumSiblingBoundaryDataSource);
         if(version!==cesiumBoundaryVersion) return;
         cesiumViewer.dataSources.add(cesiumSiblingBoundaryDataSource);
         const districtSubdistricts={...subdistrictFeatures,features:subdistrictFeatures.features.map(feature=>({...feature,properties:{...feature.properties,subdistrict_id:feature.id}}))};
-        cesiumProvinceBoundaryDataSource=await Cesium.GeoJsonDataSource.load(districtSubdistricts,{clampToGround:true,stroke:Cesium.Color.fromCssColorString("#0d1b2a").withAlpha(.9),fill:Cesium.Color.TRANSPARENT,strokeWidth:1.5});
+        cesiumProvinceBoundaryDataSource=await Cesium.GeoJsonDataSource.load(districtSubdistricts,{clampToGround:true,stroke:Cesium.Color.fromCssColorString("#2c3930").withAlpha(.9),fill:Cesium.Color.TRANSPARENT,strokeWidth:1.5});
         drapeBoundaryOnTerrain(cesiumProvinceBoundaryDataSource);
-        appendTerrainOutlines(cesiumProvinceBoundaryDataSource,districtSubdistricts,Cesium.Color.fromCssColorString("#0d1b2a").withAlpha(.9),1.5);
+        appendTerrainOutlines(cesiumProvinceBoundaryDataSource,districtSubdistricts,Cesium.Color.fromCssColorString("#2c3930").withAlpha(.9),1.5);
         if(version!==cesiumBoundaryVersion) return;
         cesiumViewer.dataSources.add(cesiumProvinceBoundaryDataSource);
       }catch(error){console.warn("Unable to load district boundaries in 3D",error);}
@@ -412,14 +572,14 @@ document.addEventListener("DOMContentLoaded", () => {
         fetchCesiumBoundary(`/api/provinces/${selectedProvinceId}/subdistricts?geometry=1&district_code=${encodeURIComponent(selectedDistrictCode)}&simplified=3d`)
       ]);
       if(version!==cesiumBoundaryVersion) return;
-      cesiumProvinceBoundaryDataSource=await Cesium.GeoJsonDataSource.load(provinceFeature,{clampToGround:true,stroke:Cesium.Color.fromCssColorString("#173f56").withAlpha(.9),fill:Cesium.Color.TRANSPARENT,strokeWidth:2.5});
+      cesiumProvinceBoundaryDataSource=await Cesium.GeoJsonDataSource.load(provinceFeature,{clampToGround:true,stroke:Cesium.Color.fromCssColorString("#2c3930").withAlpha(.9),fill:Cesium.Color.TRANSPARENT,strokeWidth:2.5});
       drapeBoundaryOnTerrain(cesiumProvinceBoundaryDataSource);
       if(version!==cesiumBoundaryVersion) return;
       cesiumViewer.dataSources.add(cesiumProvinceBoundaryDataSource);
       const siblings={...subdistrictFeatures,features:subdistrictFeatures.features.filter(feature=>String(feature.id)!==String(selectedSubdistrictId)).map(feature=>({...feature,properties:{...feature.properties,subdistrict_id:feature.id}}))};
-      cesiumSiblingBoundaryDataSource=await Cesium.GeoJsonDataSource.load(siblings,{clampToGround:true,stroke:Cesium.Color.fromCssColorString("#0d1b2a").withAlpha(.9),fill:Cesium.Color.fromCssColorString("#0d1b2a").withAlpha(.24),strokeWidth:1.5});
+      cesiumSiblingBoundaryDataSource=await Cesium.GeoJsonDataSource.load(siblings,{clampToGround:true,stroke:Cesium.Color.fromCssColorString("#2c3930").withAlpha(.9),fill:Cesium.Color.fromCssColorString("#2c3930").withAlpha(.24),strokeWidth:1.5});
       drapeBoundaryOnTerrain(cesiumSiblingBoundaryDataSource);
-      appendTerrainOutlines(cesiumSiblingBoundaryDataSource,siblings,Cesium.Color.fromCssColorString("#0d1b2a").withAlpha(.9),1.5);
+      appendTerrainOutlines(cesiumSiblingBoundaryDataSource,siblings,Cesium.Color.fromCssColorString("#2c3930").withAlpha(.9),1.5);
       if(version!==cesiumBoundaryVersion) return;
       cesiumViewer.dataSources.add(cesiumSiblingBoundaryDataSource);
     }catch(error){console.warn("Unable to load province and sibling boundaries in 3D",error);}
@@ -500,6 +660,15 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  async function syncCesiumVillageBoundaries() {
+    if(!cesiumViewer || !villageBoundaryGeoJson) return;
+    if(cesiumVillageBoundaryDataSource) cesiumViewer.dataSources.remove(cesiumVillageBoundaryDataSource,true);
+    const Cesium=window.Cesium;
+    cesiumVillageBoundaryDataSource=await Cesium.GeoJsonDataSource.load(villageBoundaryGeoJson,{clampToGround:true,stroke:Cesium.Color.fromCssColorString("#355f7a"),fill:Cesium.Color.TRANSPARENT,strokeWidth:3});
+    cesiumVillageBoundaryDataSource.show=villageBoundaryVisible;
+    cesiumViewer.dataSources.add(cesiumVillageBoundaryDataSource);
+  }
+
   function selectedGeometryBounds() {
     const coordinates=[];
     const collect=value=>Array.isArray(value) && typeof value[0]==="number" ? coordinates.push(value) : Array.isArray(value) ? value.forEach(collect) : null;
@@ -510,7 +679,7 @@ document.addEventListener("DOMContentLoaded", () => {
       Math.max(...coordinates.map(position=>position[0])),Math.max(...coordinates.map(position=>position[1]))
     ];
   }
-  function setMapMode(is3d) {
+  async function setMapMode(is3d) {
     if(is3d && typeof setAreaSelectionTool === "function") setAreaSelectionTool(false);
     cesiumMode=is3d;
     const cesiumContainer=document.querySelector("#cesium-map"), mapContainer=document.querySelector("#map");
@@ -520,7 +689,7 @@ document.addEventListener("DOMContentLoaded", () => {
     document.querySelectorAll("[data-map-mode]").forEach(button=>button.classList.toggle("active",is3d && button.dataset.mapMode==="3d"));
     updateFloodControls();
     if(!is3d){requestAnimationFrame(()=>map.updateSize());return;}
-    try{initializeCesium();updateFloodControls();cesiumViewer.resize();syncCesiumPlaces();syncCesiumBoundary();if(selectedAreaCenter){focusCesiumArea();}else{placeSearchLocation().then(focusCesiumCurrentLocation);}}catch(error){setMapMode(false);document.querySelector("#map-message").textContent=error.message;document.querySelector("#map-message").classList.add("error");}
+    try{await window.loadCesium?.();initializeCesium();updateFloodControls();cesiumViewer.resize();syncCesiumPlaces();syncCesiumBoundary();syncCesiumVillageBoundaries();if(selectedAreaCenter){focusCesiumArea();}else{placeSearchLocation().then(focusCesiumCurrentLocation);}}catch(error){setMapMode(false);document.querySelector("#map-message").textContent=error.message;document.querySelector("#map-message").classList.add("error");}
   }
   function setTerrainColorVisible(visible) {
     terrainColorEnabled=visible;
@@ -553,7 +722,7 @@ document.addEventListener("DOMContentLoaded", () => {
       // Keep the marker attached just above the rendered terrain.  The terrain is
       // vertically exaggerated for readability, so an absolute, raw elevation
       // would otherwise be hidden inside the visible ground surface.
-      floodStartEntity=cesiumViewer.entities.add({name:"จุดเริ่มต้นระดับน้ำ",position:Cesium.Cartesian3.fromRadians(sample.longitude,sample.latitude,14),point:{pixelSize:16,color:Cesium.Color.fromCssColorString("#1377c9"),outlineColor:Cesium.Color.WHITE,outlineWidth:3,heightReference:Cesium.HeightReference.RELATIVE_TO_GROUND,disableDepthTestDistance:Number.POSITIVE_INFINITY},label:{text:"จุดเริ่มต้นน้ำ",font:"600 12px Noto Sans Thai",fillColor:Cesium.Color.WHITE,outlineColor:Cesium.Color.fromCssColorString("#0b3556"),outlineWidth:3,style:Cesium.LabelStyle.FILL_AND_OUTLINE,pixelOffset:new Cesium.Cartesian2(0,-22),heightReference:Cesium.HeightReference.RELATIVE_TO_GROUND,disableDepthTestDistance:Number.POSITIVE_INFINITY}});
+      floodStartEntity=cesiumViewer.entities.add({name:"จุดเริ่มต้นระดับน้ำ",position:Cesium.Cartesian3.fromRadians(sample.longitude,sample.latitude,14),point:{pixelSize:16,color:Cesium.Color.fromCssColorString("#438f86"),outlineColor:Cesium.Color.WHITE,outlineWidth:3,heightReference:Cesium.HeightReference.RELATIVE_TO_GROUND,disableDepthTestDistance:Number.POSITIVE_INFINITY},label:{text:"จุดเริ่มต้นน้ำ",font:"600 12px Noto Sans Thai",fillColor:Cesium.Color.WHITE,outlineColor:Cesium.Color.fromCssColorString("#2c3930"),outlineWidth:3,style:Cesium.LabelStyle.FILL_AND_OUTLINE,pixelOffset:new Cesium.Cartesian2(0,-22),heightReference:Cesium.HeightReference.RELATIVE_TO_GROUND,disableDepthTestDistance:Number.POSITIVE_INFINITY}});
       floodStatus.textContent=`จุดเริ่มต้นสูง ${sample.height.toFixed(1)} ม. จากระดับน้ำทะเล`;
       updateFloodControls();
     }).catch(error=>{floodStatus.textContent=error.message;updateFloodControls();});
@@ -601,7 +770,7 @@ document.addEventListener("DOMContentLoaded", () => {
       // water at the same visual height as the exaggerated terrain while all
       // flood decisions above remain based on the real metres above sea level.
       const displayWaterLevel=waterLevel*(cesiumViewer.scene.verticalExaggeration || 1)+1;
-      flooded.forEach(key=>{const cell=byGrid.get(key),w=west+cell.column*dx,e=w+dx,s=south+cell.row*dy,n=s+dy;volume+=(waterLevel-cell.height)*cellArea;floodDataSource.entities.add({polygon:{hierarchy:Cesium.Cartesian3.fromDegreesArrayHeights([w,s,displayWaterLevel,e,s,displayWaterLevel,e,n,displayWaterLevel,w,n,displayWaterLevel]),perPositionHeight:true,material:Cesium.Color.fromCssColorString("#1677c8").withAlpha(.68),outline:true,outlineColor:Cesium.Color.fromCssColorString("#8fd3ff").withAlpha(.9)}});});
+      flooded.forEach(key=>{const cell=byGrid.get(key),w=west+cell.column*dx,e=w+dx,s=south+cell.row*dy,n=s+dy;volume+=(waterLevel-cell.height)*cellArea;floodDataSource.entities.add({polygon:{hierarchy:Cesium.Cartesian3.fromDegreesArrayHeights([w,s,displayWaterLevel,e,s,displayWaterLevel,e,n,displayWaterLevel,w,n,displayWaterLevel]),perPositionHeight:true,material:Cesium.Color.fromCssColorString("#438f86").withAlpha(.68),outline:true,outlineColor:Cesium.Color.fromCssColorString("#6f9d89").withAlpha(.9)}});});
       const total=cells.filter(cell=>Number.isFinite(cell.height)).length,wet=flooded.size;
       floodStatus.textContent=`ระดับน้ำ ${waterLevel.toFixed(1)} ม. (เพิ่ม ${rise.toFixed(1)} ม.)`;
       floodSummary.innerHTML=`<span>พื้นที่ท่วมโดยประมาณ<b>${(wet*cellArea/1e6).toFixed(2)} ตร.กม.</b></span><span>ปริมาตรน้ำโดยประมาณ<b>${(volume/1e6).toFixed(2)} ล้าน ลบ.ม.</b></span><span>เซลล์ที่ท่วม<b>${wet.toLocaleString()}</b></span><span>พื้นที่ไม่ท่วม<b>${Math.max(0,total-wet).toLocaleString()} เซลล์</b></span>`;floodSummary.hidden=false;
@@ -615,6 +784,10 @@ document.addEventListener("DOMContentLoaded", () => {
   const popupElement = document.querySelector("#place-popup");
   const popup = new ol.Overlay({element:popupElement,positioning:"bottom-center",stopEvent:true});
   map.addOverlay(popup);
+  // Stop the popup's live stream whenever the popup is hidden or replaced.
+  let stopCctvPopupPlayer=null;
+  const stopCctvPopup=()=>{stopCctvPopupPlayer?.();stopCctvPopupPlayer=null;};
+  new MutationObserver(()=>{if(popupElement.hidden && stopCctvPopupPlayer) stopCctvPopup();}).observe(popupElement,{attributes:true,attributeFilter:["hidden"]});
   requestAnimationFrame(() => map.updateSize());
   window.addEventListener("resize", () => map.updateSize());
 
@@ -625,7 +798,10 @@ document.addEventListener("DOMContentLoaded", () => {
       const features=new ol.format.GeoJSON().readFeatures(data,{featureProjection:"EPSG:3857"});
       overviewBoundaries.getSource().addFeatures(features);
       if(document.querySelector(".dashboard-shell")?.dataset.userRole==="system_admin" && features.length){
-        map.getView().fit(overviewBoundaries.getSource().getExtent(),{padding:[48,48,48,48],maxZoom:6,duration:0});
+        const mapDefaults=window.SMART_TAMBON_MAP_DEFAULTS;
+        // A centre/zoom set in the system settings replaces the fit-to-Thailand view.
+        if(mapDefaults?.custom_view) map.getView().animate({center:ol.proj.fromLonLat(mapDefaults.center),zoom:mapDefaults.zoom,duration:0});
+        else map.getView().fit(overviewBoundaries.getSource().getExtent(),{padding:[48,48,48,48],maxZoom:6,duration:0});
         document.querySelector("#map-message").hidden=true;
       }
     } catch (error) {
@@ -795,7 +971,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const geometry=floodTab ? lastFloodAnalysis.geometry : new ol.format.GeoJSON().writeGeometryObject(areaSelectionGeometry,{featureProjection:"EPSG:3857",dataProjection:"EPSG:4326"});
     analysisSaveButton.disabled=true; analysisSaveButton.textContent="กำลังบันทึก…";
     try{
-      const response=await fetch("/api/analysis_records",{method:"POST",headers:{"Content-Type":"application/json","X-CSRF-Token":document.querySelector('meta[name="csrf-token"]')?.content,Accept:"application/json"},body:JSON.stringify({analysis_record:{name:`${floodTab ? "จำลองน้ำท่วม" : "วิเคราะห์พื้นที่"} ${new Date().toLocaleString("th-TH")}`,selection_type:floodTab ? "flood" : (areaSelectionMode||"point"),geometry,summary,places:places.map(({id,name,category,lon,lat,address})=>({id,name,category,lon,lat,address}))}})});
+      const response=await fetch("/api/analysis_records",{method:"POST",headers:{"Content-Type":"application/json","X-CSRF-Token":document.querySelector('meta[name="csrf-token"]')?.content,Accept:"application/json"},body:JSON.stringify({analysis_record:{name:`${floodTab ? "จำลองน้ำท่วม" : "วิเคราะห์พื้นที่"} ${new Date().toLocaleString("th-TH",{timeZone:"Asia/Bangkok"})}`,selection_type:floodTab ? "flood" : (areaSelectionMode||"point"),geometry,summary,places:places.map(({id,name,category,lon,lat,address})=>({id,name,category,lon,lat,address}))}})});
       if(!response.ok) throw new Error("ไม่สามารถบันทึกข้อมูลได้");
       analysisSaveButton.textContent="บันทึกแล้ว";
       window.setTimeout(updateAnalysisSaveAction,1500);
@@ -994,7 +1170,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const waterStationsCount=waterStationsRow?.querySelector("small");
   if(waterStationsToggle){
     waterStationsToggle.disabled=false;
-    waterStationsToggle.checked=true;
+    waterStationsToggle.checked=(window.SMART_TAMBON_MAP_DEFAULTS?.layers || ["water"]).includes("water");
     waterStationsRow.querySelector("b").textContent="สถานีวัดน้ำและฝน";
     waterStationsToggle.addEventListener("change",()=>waterStationLayer.setVisible(waterStationsToggle.checked));
   }
@@ -1017,6 +1193,221 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
   loadWaterStations();
+  const cctvToggle=document.querySelector("[data-cctv-layer-toggle]");
+  const cctvCount=document.querySelector("[data-cctv-layer-count]");
+  cctvToggle?.addEventListener("change",()=>cctvLayer.setVisible(cctvToggle.checked));
+  async function loadCctvCameras() {
+    if(!cctvToggle) return;
+    cctvCount.textContent="กำลังโหลด…";
+    try {
+      const response=await fetch("/api/cctv_cameras",{headers:{Accept:"application/json"}});
+      if(!response.ok) throw new Error(response.status);
+      const cameras=(await response.json()).filter(camera=>Number.isFinite(Number(camera.longitude)) && Number.isFinite(Number(camera.latitude)));
+      const visibleCameras=cameras.filter(camera=>!selectedAreaGeometry || selectedAreaGeometry.intersectsCoordinate(ol.proj.fromLonLat([Number(camera.longitude),Number(camera.latitude)])));
+      const source=cctvLayer.getSource();
+      source.clear();
+      visibleCameras.forEach(camera=>source.addFeature(new ol.Feature({geometry:new ol.geom.Point(ol.proj.fromLonLat([Number(camera.longitude),Number(camera.latitude)])),cctv_camera:camera})));
+      cctvLayer.setVisible(cctvToggle.checked);
+      const online=visibleCameras.filter(camera=>camera.status==="active").length;
+      cctvCount.textContent=visibleCameras.length ? `${online}/${visibleCameras.length} ตัว` : "ยังไม่มีกล้อง";
+    } catch (error) {
+      cctvCount.textContent="โหลดไม่สำเร็จ";
+      console.warn("Unable to load CCTV cameras",error);
+    }
+  }
+  loadCctvCameras();
+  const hotspotToggle=document.querySelector("[data-hotspot-layer-toggle]");
+  const hotspotCount=document.querySelector("[data-hotspot-layer-count]");
+  const hotspotHours=document.querySelector("[data-hotspot-layer-hours]");
+  const hotspotSynced=document.querySelector("[data-hotspot-layer-synced]");
+  hotspotToggle?.addEventListener("change",()=>hotspotLayer.setVisible(hotspotToggle.checked));
+  hotspotHours?.addEventListener("change",()=>loadHotspots());
+  let hotspotRequest=0;
+  async function loadHotspots() {
+    if(!hotspotToggle || !window.SmartTambonHotspots) return;
+    const request=++hotspotRequest;
+    hotspotCount.textContent="กำลังโหลด…";
+    try {
+      const payload=await window.SmartTambonHotspots.load(hotspotHours?.value || 24);
+      if(request!==hotspotRequest) return;
+      const visibleHotspots=payload.hotspots.filter(hotspot=>!selectedAreaGeometry || selectedAreaGeometry.intersectsCoordinate(ol.proj.fromLonLat([Number(hotspot.lon),Number(hotspot.lat)])));
+      const source=hotspotLayer.getSource();
+      source.clear();
+      visibleHotspots.forEach(hotspot=>source.addFeature(new ol.Feature({geometry:new ol.geom.Point(ol.proj.fromLonLat([Number(hotspot.lon),Number(hotspot.lat)])),fire_hotspot:hotspot})));
+      hotspotLayer.setVisible(hotspotToggle.checked);
+      hotspotCount.textContent=visibleHotspots.length ? `${visibleHotspots.length.toLocaleString()} จุด` : "ไม่พบจุดความร้อน";
+      if(hotspotSynced) hotspotSynced.textContent=payload.synced_at ? `ซิงก์ล่าสุด: ${window.SmartTambonHotspots.formatTime(payload.synced_at)}` : "ยังไม่เคยซิงก์ข้อมูล";
+    } catch (error) {
+      if(request!==hotspotRequest) return;
+      hotspotCount.textContent="โหลดไม่สำเร็จ";
+      console.warn("Unable to load fire hotspots",error);
+    }
+  }
+  loadHotspots();
+  const gistdaToggles={flood:document.querySelector('[data-gistda-toggle="flood"]'),hotspots:document.querySelector('[data-gistda-toggle="hotspots"]'),drought:document.querySelector('[data-gistda-toggle="drought"]')};
+  const gistdaVectorLayers={flood:gistdaFloodLayer,hotspots:gistdaHotspotLayer};
+  const gistdaRequests={flood:0,hotspots:0};
+  const gistdaText=(dataset,selector,text)=>{const element=document.querySelector(`[${selector}="${dataset}"]`); if(element) element.textContent=text;};
+  const gistdaPeriod=dataset=>document.querySelector(`[data-gistda-period="${dataset}"]`)?.value || (dataset==="flood" ? 7 : 1);
+  // Only the selected area's extent is sent (not the map view) so the weather service can reuse its cached query.
+  const gistdaAreaBbox=()=>selectedAreaGeometry ? ol.proj.transformExtent(selectedAreaGeometry.getExtent(),"EPSG:3857","EPSG:4326") : null;
+  async function loadGistda(dataset) {
+    const toggle=gistdaToggles[dataset];
+    if(!toggle || !window.SmartTambonGistda) return;
+    const layer=gistdaVectorLayers[dataset];
+    const request=++gistdaRequests[dataset];
+    layer.setVisible(toggle.checked);
+    if(dataset==="flood") gistdaFloodTileLayer.setVisible(false);
+    if(!toggle.checked){ gistdaText(dataset,"data-gistda-count","ปิดอยู่"); return; }
+    gistdaText(dataset,"data-gistda-count","กำลังโหลด…");
+    try {
+      const period=gistdaPeriod(dataset);
+      const payload=await window.SmartTambonGistda.load(dataset,{period,bbox:gistdaAreaBbox()});
+      if(request!==gistdaRequests[dataset]) return;
+      const features=new ol.format.GeoJSON().readFeatures(payload,{featureProjection:"EPSG:3857"})
+        .filter(feature=>!selectedAreaGeometry || selectedAreaGeometry.intersectsExtent(feature.getGeometry().getExtent()));
+      features.forEach(feature=>{const {geometry,...properties}=feature.getProperties(); feature.set("gistda",properties);});
+      layer.getSource().clear();
+      layer.getSource().addFeatures(features);
+      const unit=dataset==="flood" ? "แปลง" : "จุด";
+      gistdaText(dataset,"data-gistda-count",features.length ? `${features.length.toLocaleString()} ${unit}` : (dataset==="flood" ? "ไม่พบพื้นที่น้ำท่วม" : "ไม่พบจุดความร้อน"));
+      if(dataset==="flood" && payload.truncated){
+        // Too many polygons to draw: show GISTDA's own flood tiles for the area as well.
+        gistdaFloodTileLayer.setSource(window.SmartTambonGistda.tileSource("flood",period));
+        gistdaFloodTileLayer.setVisible(true);
+        gistdaText(dataset,"data-gistda-count",`${features.length.toLocaleString()} จาก ${Number(payload.number_matched).toLocaleString()} แปลง`);
+      }
+      const updated=payload.fetched_at ? `ข้อมูล GISTDA ณ ${window.SmartTambonGistda.formatTime(payload.fetched_at)}` : "ข้อมูล GISTDA";
+      gistdaText(dataset,"data-gistda-status",`${updated}${payload.stale ? " (ข้อมูลเก่า เชื่อมต่อ GISTDA ไม่ได้)" : ""}${payload.key_source==="organization" ? " · คีย์ของ อบต." : ""}`);
+    } catch(error) {
+      if(request!==gistdaRequests[dataset]) return;
+      layer.getSource().clear();
+      gistdaText(dataset,"data-gistda-count","โหลดไม่สำเร็จ");
+      gistdaText(dataset,"data-gistda-status",error.payload?.error || "เชื่อมต่อข้อมูล GISTDA ไม่ได้");
+      console.warn(`Unable to load GISTDA ${dataset}`,error);
+    }
+  }
+  function loadGistdaLayers() {
+    loadGistda("flood");
+    loadGistda("hotspots");
+    gistdaDroughtLayer.setVisible(Boolean(gistdaToggles.drought?.checked));
+  }
+  ["flood","hotspots"].forEach(dataset=>{
+    gistdaToggles[dataset]?.addEventListener("change",()=>loadGistda(dataset));
+    document.querySelector(`[data-gistda-period="${dataset}"]`)?.addEventListener("change",()=>loadGistda(dataset));
+  });
+  gistdaToggles.drought?.addEventListener("change",()=>gistdaDroughtLayer.setVisible(gistdaToggles.drought.checked));
+  loadGistdaLayers();
+  const buildingToggle=document.querySelector("[data-building-layer-toggle]");
+  const buildingStatus=document.querySelector("[data-building-layer-status]");
+  const buildingLegend=document.querySelector("[data-building-layer-legend]");
+  let buildingError=null;
+  const updateBuildingStatus=()=>{
+    if(!buildingToggle || !buildingStatus || buildingToggle.disabled) return;
+    if(buildingLegend) buildingLegend.hidden=!buildingToggle.checked || Boolean(buildingError);
+    if(!buildingToggle.checked) buildingStatus.textContent="ปิดอยู่";
+    else if(buildingError) buildingStatus.textContent=buildingError;
+    else if((map.getView().getZoom() || 0) < buildings.minZoom) buildingStatus.textContent=`ซูมเข้าระดับ ${buildings.minZoom} ขึ้นไปเพื่อแสดง`;
+    else buildingStatus.textContent="กำลังแสดง · คลิกอาคารเพื่อดูข้อมูล";
+  };
+  const setBuildingVisible=()=>{
+    buildingLayer.setVisible(Boolean(buildingToggle?.checked) && !buildingError);
+    if(!buildingToggle?.checked) buildings.select(null);
+    updateBuildingStatus();
+  };
+  buildings.ready.then(()=>setBuildingVisible()).catch(error=>{ if(buildingTilesConfig){ buildingError=`โหลดไม่สำเร็จ: ${error.message}`; updateBuildingStatus(); } });
+  buildingToggle?.addEventListener("change",setBuildingVisible);
+  map.getView().on("change:resolution",updateBuildingStatus);
+  updateBuildingStatus();
+  const disasterEventToggle=document.querySelector("[data-disaster-event-toggle]");
+  const disasterEventCount=document.querySelector("[data-disaster-event-count]");
+  const disasterEventFilters={hazard:document.querySelector("[data-disaster-event-hazard]"),year:document.querySelector("[data-disaster-event-year]"),season:document.querySelector("[data-disaster-event-season]")};
+  let loadedDisasterEvents=[];
+  let disasterEventRequest=0;
+  let disasterEventLoaded=0;
+  function renderDisasterEvents() {
+    const source=disasterEventLayer.getSource();
+    source.clear();
+    const visibleFeatures=loadedDisasterEvents.filter(feature=>window.SmartTambonDisasterEvents.inSeason(feature.get("disaster_event"),disasterEventFilters.season?.value));
+    source.addFeatures(visibleFeatures);
+    disasterEventLayer.setVisible(disasterEventToggle.checked);
+    disasterEventCount.textContent=loadedDisasterEvents.length ? (visibleFeatures.length===loadedDisasterEvents.length ? `${visibleFeatures.length.toLocaleString()} เหตุ` : `${visibleFeatures.length.toLocaleString()}/${loadedDisasterEvents.length.toLocaleString()} เหตุ`) : "ไม่พบเหตุในช่วงนี้";
+  }
+  // Loaded only while the layer is on: the archive is history, not something to fetch on every page view.
+  async function loadDisasterEvents() {
+    if(!disasterEventToggle || !window.SmartTambonDisasterEvents) return;
+    const request=++disasterEventRequest;
+    disasterEventLayer.setVisible(disasterEventToggle.checked);
+    if(!disasterEventToggle.checked){ disasterEventCount.textContent="ปิดอยู่"; return; }
+    disasterEventCount.textContent="กำลังโหลด…";
+    try {
+      const payload=await window.SmartTambonDisasterEvents.load({hazard:disasterEventFilters.hazard?.value,year:disasterEventFilters.year?.value});
+      if(request!==disasterEventRequest) return;
+      loadedDisasterEvents=new ol.format.GeoJSON().readFeatures({...payload,features:payload.features.filter(feature=>feature.geometry)},{featureProjection:"EPSG:3857"})
+        .filter(feature=>!selectedAreaGeometry || selectedAreaGeometry.intersectsExtent(feature.getGeometry().getExtent()));
+      loadedDisasterEvents.forEach(feature=>{const {geometry,...properties}=feature.getProperties(); feature.set("disaster_event",properties);});
+      disasterEventLoaded=request;
+      renderDisasterEvents();
+    } catch(error) {
+      if(request!==disasterEventRequest) return;
+      disasterEventCount.textContent="โหลดไม่สำเร็จ";
+      console.warn("Unable to load disaster events",error);
+    }
+  }
+  disasterEventToggle?.addEventListener("change",loadDisasterEvents);
+  [disasterEventFilters.hazard,disasterEventFilters.year].forEach(select=>select?.addEventListener("change",()=>{popupElement.hidden=true;popup.setPosition(undefined);loadDisasterEvents();}));
+  disasterEventFilters.season?.addEventListener("change",()=>{popupElement.hidden=true;popup.setPosition(undefined);if(disasterEventToggle.checked && disasterEventLoaded===disasterEventRequest) renderDisasterEvents();});
+  loadDisasterEvents();
+  const projectToggle=document.querySelector("[data-project-layer-toggle]");
+  const projectCount=document.querySelector("[data-project-layer-count]");
+  const projectGroupFilter=document.querySelector("[data-project-layer-group]");
+  const projectStatusFilter=document.querySelector("[data-project-layer-status]");
+  let loadedProjects=[];
+  function renderProjects() {
+    const source=projectLayer.getSource();
+    source.clear();
+    const visibleProjects=loadedProjects.filter(project=>(!projectGroupFilter?.value || project.group===projectGroupFilter.value) && (!projectStatusFilter?.value || project.status===projectStatusFilter.value));
+    visibleProjects.forEach(project=>source.addFeature(new ol.Feature({geometry:new ol.geom.Point(ol.proj.fromLonLat([Number(project.longitude),Number(project.latitude)])),project})));
+    projectLayer.setVisible(projectToggle.checked);
+    projectCount.textContent=loadedProjects.length ? (visibleProjects.length===loadedProjects.length ? `${loadedProjects.length} โครงการ` : `${visibleProjects.length}/${loadedProjects.length} โครงการ`) : "ยังไม่มีโครงการ";
+  }
+  projectToggle?.addEventListener("change",()=>projectLayer.setVisible(projectToggle.checked));
+  [projectGroupFilter,projectStatusFilter].forEach(select=>select?.addEventListener("change",()=>{popupElement.hidden=true;popup.setPosition(undefined);renderProjects();}));
+  async function loadProjects() {
+    if(!projectToggle) return;
+    projectCount.textContent="กำลังโหลด…";
+    try {
+      const response=await fetch("/api/projects",{headers:{Accept:"application/json"}});
+      if(!response.ok) throw new Error(response.status);
+      const projects=(await response.json()).filter(project=>project.latitude!==null && project.longitude!==null && Number.isFinite(Number(project.longitude)) && Number.isFinite(Number(project.latitude)));
+      loadedProjects=projects.filter(project=>!selectedAreaGeometry || selectedAreaGeometry.intersectsCoordinate(ol.proj.fromLonLat([Number(project.longitude),Number(project.latitude)])));
+      renderProjects();
+    } catch (error) {
+      projectCount.textContent="โหลดไม่สำเร็จ";
+      console.warn("Unable to load projects",error);
+    }
+  }
+  loadProjects();
+  const activityToggle=document.querySelector("[data-activity-layer-toggle]");
+  const activityCount=document.querySelector("[data-activity-layer-count]");
+  activityToggle?.addEventListener("change",()=>activityLayer.setVisible(activityToggle.checked));
+  async function loadActivities() {
+    if(!activityToggle || !window.SmartTambonActivities) return;
+    activityCount.textContent="กำลังโหลด…";
+    try {
+      const activities=(await window.SmartTambonActivities.load()).filter(activity=>!selectedAreaGeometry || selectedAreaGeometry.intersectsCoordinate(ol.proj.fromLonLat([Number(activity.longitude),Number(activity.latitude)])));
+      const source=activityLayer.getSource();
+      source.clear();
+      activities.forEach(activity=>source.addFeature(new ol.Feature({geometry:new ol.geom.Point(ol.proj.fromLonLat([Number(activity.longitude),Number(activity.latitude)])),activity})));
+      activityLayer.setVisible(activityToggle.checked);
+      const ongoing=activities.filter(activity=>activity.phase==="ongoing").length;
+      activityCount.textContent=activities.length ? `${activities.length} กิจกรรม${ongoing ? ` · กำลังจัด ${ongoing}` : ""}` : "ไม่มีกิจกรรม";
+    } catch (error) {
+      activityCount.textContent="โหลดไม่สำเร็จ";
+      console.warn("Unable to load activities",error);
+    }
+  }
+  loadActivities();
   async function loadImportedPlaces() {
     try {
       const response=await fetch("/api/dynamic_layers?layer_key=important_place",{headers:{Accept:"application/json"}});
@@ -1095,7 +1486,10 @@ document.addEventListener("DOMContentLoaded", () => {
       if(selectedProvinceId) query.set("province_id",selectedProvinceId);
       if(selectedAreaCode)query.set("area",selectedAreaCode);
       const response = await fetch(`/api/places?${query}`,{headers:{Accept:"application/json"},signal:placeRequests[category].signal});
-      const payload = await response.json();
+      const responseText = await response.text();
+      let payload;
+      try { payload = JSON.parse(responseText); }
+      catch (_) { throw new Error(response.ok ? "ข้อมูลสถานที่จากเซิร์ฟเวอร์ไม่ถูกต้อง" : `โหลดสถานที่ไม่สำเร็จ (HTTP ${response.status})`); }
       if (!response.ok) throw new Error(payload.error || `HTTP ${response.status}`);
       if(button.getAttribute("aria-pressed") !== "true" || placeLoadVersions[category] !== loadVersion) return;
       updateCategoryPlaces(category,payload.data);
@@ -1192,7 +1586,10 @@ document.addEventListener("DOMContentLoaded", () => {
       next.query.set("load_more","1");
       try {
         const response=await fetch(`/api/places?${next.query}`,{headers:{Accept:"application/json"},signal:controller.signal});
-        const payload=await response.json();
+        const responseText=await response.text();
+        let payload;
+        try { payload=JSON.parse(responseText); }
+        catch (_) { throw new Error(response.ok ? "ข้อมูลสถานที่จากเซิร์ฟเวอร์ไม่ถูกต้อง" : `โหลดสถานที่ไม่สำเร็จ (HTTP ${response.status})`); }
         if(!response.ok) throw new Error(payload.error || `HTTP ${response.status}`);
         if(button.getAttribute("aria-pressed") !== "true" || placeLoadVersions[next.category] !== next.loadVersion) return;
         updateCategoryPlaces(next.category,payload.data);
@@ -1218,9 +1615,10 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   let initialPlaceLoadStarted=false;
   const loadInitialPlaceCategories=()=>{
-    if(!document.querySelector(".page-map, .page-analysis")) return;
+    if(!document.querySelector(".page-overview, .page-map, .page-analysis")) return;
     if(initialPlaceLoadStarted) return;
     initialPlaceLoadStarted=true;
+    loadImportedPlaces();
     document.querySelectorAll("[data-place-category]").forEach((button,index) => {
       window.setTimeout(()=>loadPlaces(button.dataset.placeCategory),index*250);
     });
@@ -1251,24 +1649,113 @@ document.addEventListener("DOMContentLoaded", () => {
   if(!hasAssignedSubdistrict) {
     if(currentUserRole !== "system_admin") loadInitialPlaceCategories();
   }
+  // Tall popups (CCTV video, project photos) would be clipped by the map edges; pan the map to fit them.
+  const panPopupIntoView=()=>requestAnimationFrame(()=>{
+    const mapRect=map.getTargetElement().getBoundingClientRect(), popupRect=popupElement.getBoundingClientRect(), margin=12;
+    const dy=Math.min(0,popupRect.top-(mapRect.top+margin));
+    const dx=popupRect.left<mapRect.left+margin ? popupRect.left-(mapRect.left+margin) : Math.max(0,popupRect.right-(mapRect.right-margin));
+    if(!dx && !dy) return;
+    const centerPixel=map.getPixelFromCoordinate(map.getView().getCenter());
+    map.getView().animate({center:map.getCoordinateFromPixel([centerPixel[0]+dx,centerPixel[1]+dy]),duration:250});
+  });
   map.on("singleclick", event => {
     if(areaSelectionToolActive && areaSelectionMode==="point") {
       setAreaSelection(new ol.geom.Circle(event.coordinate,areaSelectionDistance()),event.coordinate);
       return;
     }
     if(areaSelectionToolActive) return;
-    const feature = map.forEachFeatureAtPixel(event.pixel, item => (item.get("place") || item.get("water_station")) ? item : null);
+    stopCctvPopup();
+    buildings.select(null);
+    const feature = map.forEachFeatureAtPixel(event.pixel, item => (item.get("cctv_camera") || item.get("fire_hotspot") || item.get("gistda") || item.get("disaster_event") || item.get("activity") || item.get("project") || item.get("place") || item.get("water_station") || ["agencies","location_trackers"].includes(item.get("data_type"))) ? item : null);
+    const cctvCamera=feature?.get("cctv_camera");
+    if(cctvCamera){
+      const place=[cctvCamera.location_name,cctvCamera.subdistrict_name&&`ต.${cctvCamera.subdistrict_name}`].filter(Boolean).join(" ");
+      popupElement.innerHTML=`<div class="cctv-popup"><strong>${escapeHtml(cctvCamera.name)}</strong><p><span class="cctv-status ${escapeHtml(cctvCamera.status)}">${escapeHtml(cctvCamera.status_label)}</span>${place ? ` ${escapeHtml(place)}` : ""}</p><div class="cctv-popup-player" data-cctv-popup-player></div><button type="button" class="cctv-popup-expand" data-cctv-expand><span class="material-symbols-outlined">open_in_full</span>ดูจอใหญ่</button></div>`;
+      popupElement.hidden=false; popup.setPosition(feature.getGeometry().getCoordinates());
+      stopCctvPopupPlayer=window.SmartTambonCctv?.mount(popupElement.querySelector("[data-cctv-popup-player]"),cctvCamera);
+      panPopupIntoView();
+      popupElement.querySelector("[data-cctv-expand]").addEventListener("click",()=>{stopCctvPopup();popupElement.hidden=true;popup.setPosition(undefined);window.SmartTambonCctv?.openViewer(cctvCamera);});
+      return;
+    }
+    const fireHotspot=feature?.get("fire_hotspot");
+    if(fireHotspot){
+      popupElement.innerHTML=window.SmartTambonHotspots?.popupHtml(fireHotspot) || "";
+      popupElement.hidden=false; popup.setPosition(feature.getGeometry().getCoordinates());
+      panPopupIntoView();
+      return;
+    }
+    const gistdaProps=feature?.get("gistda");
+    if(gistdaProps){
+      popupElement.innerHTML=window.SmartTambonGistda?.popupHtml(gistdaProps) || "";
+      const geometry=feature.getGeometry();
+      popupElement.hidden=false; popup.setPosition(geometry.getType()==="Point" ? geometry.getCoordinates() : event.coordinate);
+      panPopupIntoView();
+      return;
+    }
+    const disasterEvent=feature?.get("disaster_event");
+    if(disasterEvent){
+      popupElement.innerHTML=window.SmartTambonDisasterEvents?.popupHtml(disasterEvent,disasterEventColors) || "";
+      popupElement.hidden=false; popup.setPosition(event.coordinate);
+      panPopupIntoView();
+      return;
+    }
+    const activity=feature?.get("activity");
+    if(activity){
+      popupElement.innerHTML=window.SmartTambonActivities?.popupHtml(activity) || "";
+      popupElement.hidden=false; popup.setPosition(feature.getGeometry().getCoordinates());
+      popupElement.querySelectorAll("img").forEach(image=>image.addEventListener("load",panPopupIntoView,{once:true}));
+      panPopupIntoView();
+      return;
+    }
+    const project=feature?.get("project");
+    if(project){
+      popupElement.innerHTML=window.SmartTambonProjects?.popupHtml(project) || "";
+      popupElement.hidden=false; popup.setPosition(feature.getGeometry().getCoordinates());
+      // Photos load after the popup opens, so re-check the fit once they have their size.
+      popupElement.querySelectorAll("img").forEach(image=>image.addEventListener("load",panPopupIntoView,{once:true}));
+      panPopupIntoView();
+      return;
+    }
     const place = feature?.get("place");
     const waterStation=feature?.get("water_station");
+    const agency=feature?.get("data_type")==="agencies" ? feature.getProperties() : null;
+    const tracker=feature?.get("data_type")==="location_trackers" ? feature.getProperties() : null;
+    if(tracker){
+      const observed=tracker.observed_at ? new Date(tracker.observed_at) : null;
+      const observedText=observed && !Number.isNaN(observed.getTime()) ? observed.toLocaleString("th-TH",{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit"}) : null;
+      popupElement.innerHTML=`<strong>${escapeHtml(tracker.name || tracker.sensor_id || "อุปกรณ์ระบุตำแหน่ง")}</strong><p>Device ID: ${escapeHtml(tracker.sensor_id || "-")}</p>${tracker.speed_kmh!=null ? `<p>ความเร็ว: ${Number(tracker.speed_kmh).toFixed(1)} กม./ชม.</p>` : ""}<p>${observedText ? `ตำแหน่งล่าสุด: ${escapeHtml(observedText)} น.` : "ยังไม่มีตำแหน่งจากอุปกรณ์"}</p>`;
+      popupElement.hidden=false; popup.setPosition(feature.getGeometry().getCoordinates());
+      return;
+    }
     if(waterStation){
       const waterLevel=waterStation.water_level_m_msl == null ? "ไม่มีข้อมูล" : `${Number(waterStation.water_level_m_msl).toFixed(2)} ม.รทก.`;
       const rainfall=waterStation.rainfall_value == null ? "ไม่มีข้อมูล" : `${Number(waterStation.rainfall_value).toFixed(1)} มม.`;
-      popupElement.innerHTML=`<strong>${escapeHtml(waterStation.name)}</strong><p>ระดับน้ำ: ${waterLevel}</p><p>ปริมาณฝน: ${rainfall}</p>${waterStation.code ? `<p>รหัสสถานี: ${escapeHtml(waterStation.code)}</p>` : ""}`;
+      const sourceNames={own:"เซนเซอร์ของระบบ",dwr:"กรมทรัพยากรน้ำ (DWR)",thaiwater:"ThaiWater"};
+      const sourceName=waterStation.sources?.map(source=>sourceNames[source] || source).join(" · ") || waterStation.source_label || sourceNames[waterStation.source] || waterStation.source;
+      const owner=waterStation.owner && waterStation.owner!==sourceName ? `<p>เจ้าของสถานี: ${escapeHtml(waterStation.owner)}</p>` : "";
+      const observedTimes=[waterStation.water_level_observed_at,waterStation.rainfall_observed_at].filter(Boolean).map(value=>new Date(value)).filter(value=>!Number.isNaN(value.getTime()));
+      const latestTime=observedTimes.length ? new Date(Math.max(...observedTimes.map(value=>value.getTime()))).toLocaleString("th-TH",{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}) : null;
+      popupElement.innerHTML=`<strong>${escapeHtml(waterStation.name)}</strong><p>ระดับน้ำ: ${waterLevel}</p><p>ปริมาณฝนสะสม 24 ชั่วโมง: ${rainfall}</p>${waterStation.code ? `<p>รหัสสถานี: ${escapeHtml(waterStation.code)}</p>` : ""}<p>สถานะข้อมูล: ${escapeHtml(waterStation.data_status || "ไม่ทราบสถานะ")}</p><p>แหล่งข้อมูล: ${escapeHtml(sourceName || "ไม่ระบุ")}</p>${owner}${latestTime ? `<p>อัปเดต: ${escapeHtml(latestTime)} น.</p>` : ""}`;
+      popupElement.hidden=false; popup.setPosition(feature.getGeometry().getCoordinates());
+      return;
+    }
+    if(agency){
+      const address=agency.address || [agency.road,agency.subdistrict&&`ต.${agency.subdistrict}`,agency.district&&`อ.${agency.district}`,agency.province&&`จ.${agency.province}`,agency.postcode].filter(Boolean).join(" ");
+      popupElement.innerHTML=`<strong>${escapeHtml(agency.agency_name || "หน่วยงาน")}</strong>${agency.agency_type ? `<p>${escapeHtml(agency.agency_type)}</p>` : ""}${address ? `<p>${escapeHtml(address)}</p>` : ""}${agency.contact_person ? `<p>ผู้ประสานงาน: ${escapeHtml(agency.contact_person)}</p>` : ""}${agency.phone ? `<p>โทร. ${escapeHtml(agency.phone)}</p>` : ""}${agency.email ? `<p>อีเมล: ${escapeHtml(agency.email)}</p>` : ""}${agency.agency_code ? `<p>รหัสหน่วยงาน: ${escapeHtml(agency.agency_code)}</p>` : ""}`;
       popupElement.hidden=false; popup.setPosition(feature.getGeometry().getCoordinates());
       return;
     }
     if (!place) {
+      const building=buildingLayer.getVisible() ? map.forEachFeatureAtPixel(event.pixel,item=>item,{layerFilter:layer=>layer===buildingLayer}) : null;
+      if(building && window.SmartTambonBuildings){
+        buildings.select(building);
+        popupElement.innerHTML=window.SmartTambonBuildings.popupHtml(building);
+        popupElement.hidden=false; popup.setPosition(event.coordinate);
+        panPopupIntoView();
+        return;
+      }
       popupElement.hidden=true; popup.setPosition(undefined);
+      if (currentUserRole === "subdistrict_admin") return;
       const subdistrict = map.forEachFeatureAtPixel(event.pixel,item => item,{
         layerFilter:layer => layer === siblingBoundaries
       });
@@ -1496,6 +1983,9 @@ document.addEventListener("DOMContentLoaded", () => {
           padding:[80,80,80,80], duration:options.initialFocus ? 0 : 700,
           maxZoom:isProvince ? 10 : 15
         });
+        // อบต. setting: fixed zoom level for the first view of the area.
+        const areaZoom=window.SMART_TAMBON_MAP_DEFAULTS?.area_zoom;
+        if(options.initialFocus && areaZoom && !isProvince) map.getView().setZoom(areaZoom);
       }
       document.querySelector("#map-message").textContent=`แสดงขอบเขต: ${name}`;
     } else if(featureData.properties?.center){
@@ -1526,6 +2016,12 @@ document.addEventListener("DOMContentLoaded", () => {
     Object.keys(allProvincePlacesByCategory).forEach(category => delete allProvincePlacesByCategory[category]);
     renderImportantPlaces();
     loadWaterStations();
+    loadCctvCameras();
+    loadHotspots();
+    loadGistdaLayers();
+    loadDisasterEvents();
+    loadProjects();
+    loadActivities();
     if(options.loadPlaces!==false){
       loadImportedPlaces();
       document.querySelectorAll('[data-place-category][aria-pressed="true"]').forEach(placeButton=>loadPlaces(placeButton.dataset.placeCategory));
@@ -1569,6 +2065,7 @@ document.addEventListener("DOMContentLoaded", () => {
     selectAccessArea();
   });
   document.querySelectorAll("[data-basemap]").forEach(b=>b.onclick=()=>{setMapMode(false);const sat=b.dataset.basemap==="satellite";street.setVisible(!sat);satellite.setVisible(sat);document.querySelectorAll("[data-basemap]").forEach(x=>x.classList.toggle("active",x===b));if(sat&&!key)document.querySelector("#map-message").textContent="กำหนด MAPTILER_KEY เพื่อเปิดภาพดาวเทียม"});
+  if(window.SMART_TAMBON_MAP_DEFAULTS?.basemap==="satellite") document.querySelector('[data-basemap="satellite"]')?.click();
   document.querySelectorAll("[data-map-mode]").forEach(button=>button.addEventListener("click",()=>setMapMode(button.dataset.mapMode==="3d")));
   const areaSearch = document.querySelector("#area-search");
   const searchResults = document.querySelector("#area-search-results");

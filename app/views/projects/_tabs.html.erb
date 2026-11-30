@@ -1,0 +1,5 @@
+<%# Tabs shared by the projects list and the finance pages. locals: active (:projects or :finance) %>
+<nav class="settings-tabs" aria-label="โครงการและการเงิน">
+  <%= link_to projects_path, class: ("active" if active == :projects) do %><span class="material-symbols-outlined">assignment</span>โครงการ<% end %>
+  <%= link_to project_finance_overview_path, class: ("active" if active == :finance) do %><span class="material-symbols-outlined">account_balance_wallet</span>ภาพรวมการเงิน<% end %>
+</nav>

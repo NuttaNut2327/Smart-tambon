@@ -1,0 +1,86 @@
+<%= render layout: "settings/frame", locals: { title: "ตั้งค่าทั้งระบบ", kicker: "สำหรับผู้ดูแลระบบ (Super admin)", description: "ค่าที่ใช้กับทุก อบต. — ชื่อระบบ คีย์บริการภายนอก และค่าเริ่มต้นของแผนที่", active: :system } do %>
+  <%= form_with model: @setting, url: system_settings_path, method: :patch, html: { multipart: true, class: "settings-form" } do |form| %>
+    <% if @setting.errors.any? %><div class="form-errors"><% @setting.errors.full_messages.each do |message| %><p><%= message %></p><% end %></div><% end %>
+
+    <section class="settings-card" id="settings-branding">
+      <header><span class="material-symbols-outlined">badge</span><div><h2>ข้อมูลระบบและหน่วยงาน</h2><p>แสดงในแถบด้านข้าง หน้าเข้าสู่ระบบ หัวหน้า และส่วนท้ายของทุกหน้า</p></div></header>
+      <div class="settings-grid">
+        <label>ชื่อระบบ<%= form.text_field :system_name, required: true %><small>แสดงที่หัวหน้าทุกหน้าและหน้าเข้าสู่ระบบ</small></label>
+        <label>ชื่อย่อ<%= form.text_field :system_short_name, required: true, maxlength: 24 %><small>แสดงข้างโลโก้ในแถบด้านข้าง</small></label>
+        <label>หน่วยงานผู้ดูแลระบบ<%= form.text_field :organization_name, placeholder: "เช่น สำนักงานจังหวัดน่าน" %></label>
+        <label>อีเมลติดต่อ<%= form.email_field :contact_email %></label>
+        <label>เบอร์โทรติดต่อ<%= form.telephone_field :contact_phone %></label>
+        <label>ข้อความส่วนท้าย<%= form.text_field :footer_text, placeholder: "© #{Time.current.year} #{system_name}" %><small>เว้นว่างเพื่อใช้ "© ปี ชื่อระบบ"</small></label>
+        <label class="span-2">ข้อความหน้าเข้าสู่ระบบ<%= form.text_area :login_message, rows: 2, placeholder: "เข้าสู่ระบบเพื่อจัดการข้อมูลพื้นที่ แผนที่ และเหตุการณ์ของชุมชน" %></label>
+        <div class="settings-logo span-2">
+          <%= image_tag system_logo_src, alt: "โลโก้ระบบ" %>
+          <div>
+            <label>โลโก้ระบบ<%= file_field_tag "system_setting[logo_file]", accept: ImageLibrary::ACCEPT %><small>PNG พื้นหลังโปร่งใส แนะนำขนาดอย่างน้อย 128×128 px</small></label>
+            <%= render "library_images/picker", field: "system_setting[logo_library_image_id]", max: 1, label: "เลือกโลโก้จากคลังภาพ" %>
+            <% if @setting.logo.present? %><label class="settings-check"><%= check_box_tag "system_setting[remove_logo]", "1" %> ใช้โลโก้เริ่มต้น</label><% end %>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="settings-card" id="settings-integrations">
+      <header><span class="material-symbols-outlined">key</span><div><h2>คีย์และบริการภายนอก</h2><p>ค่าที่บันทึกที่นี่ถูกเข้ารหัส และใช้แทนค่าในไฟล์ .env — เว้นว่างเพื่อคงค่าเดิม</p></div></header>
+      <div class="settings-grid">
+        <% { "longdo_map_key" => ["Longdo Map API key", "ใช้ค้นหาสถานที่สำคัญและที่อยู่จากพิกัด — สมัครที่ map.longdo.com/console"], "maptiler_key" => ["MapTiler key", "ใช้แผนที่ภาพดาวเทียม (ถ้าไม่ระบุจะใช้ OpenStreetMap)"], "gistda_api_key" => ["GISTDA Disaster API key", "ชั้นข้อมูลน้ำท่วม จุดความร้อน และภัยแล้งจาก GISTDA — สมัครที่ disaster.gistda.or.th/services/open-api (อบต. ที่ตั้งคีย์ของตนเองจะใช้คีย์นั้นแทน)"] }.each do |name, (label, help)| %>
+          <% source = @setting.secret_source(name) %>
+          <label><%= label %>
+            <%= password_field_tag "system_setting[#{name}]", nil, autocomplete: "new-password", placeholder: @setting.masked_secret(name) || "ยังไม่ได้กำหนด" %>
+            <small><%= help %> · <span class="settings-source <%= source || 'none' %>"><%= { "settings" => "ใช้ค่าจากหน้าตั้งค่า", "env" => "ใช้ค่าจาก .env" }.fetch(source, "ยังไม่ได้กำหนด") %></span></small>
+            <% if source == "settings" %><span class="settings-check"><%= check_box_tag "system_setting[clear_#{name}]", "1" %> ลบค่าที่บันทึก (กลับไปใช้ .env)</span><% end %>
+          </label>
+        <% end %>
+        <label class="span-2">URL บริการค้นหาสถานที่ (Geocoder)<%= form.url_field :geocoder_url, placeholder: @setting.effective_geocoder_url %><small>บริการแบบ Nominatim ใช้ในช่องค้นหาสถานที่/ถนนบนทุกแผนที่ — ค่าปัจจุบัน: <code><%= @setting.effective_geocoder_url %></code></small></label>
+      </div>
+    </section>
+
+    <section class="settings-card" id="settings-map">
+      <header><span class="material-symbols-outlined">map</span><div><h2>ค่าเริ่มต้นแผนที่</h2><p>ใช้กับทุก อบต. ที่ไม่ได้กำหนดค่าเอง จุดศูนย์กลางและระดับซูมใช้กับมุมมองทั้งประเทศ</p></div></header>
+      <div class="settings-grid">
+        <label>แผนที่ฐาน<%= form.select :map_basemap, SystemSetting::BASEMAPS.map { |value, label| [label, value] } %></label>
+        <label>ระดับซูมเริ่มต้น (5–18)<%= form.number_field :map_zoom, min: 5, max: 18, step: 1 %></label>
+        <label>ละติจูดจุดศูนย์กลาง<%= form.number_field :map_center_lat, step: "any", min: -90, max: 90 %></label>
+        <label>ลองจิจูดจุดศูนย์กลาง<%= form.number_field :map_center_lon, step: "any", min: -180, max: 180 %></label>
+        <fieldset class="settings-layers span-2"><legend>ชั้นข้อมูลที่เปิดไว้ตั้งแต่แรก</legend>
+          <% SystemSetting::MAP_LAYERS.each do |key, label| %><label class="settings-check"><%= check_box_tag "system_setting[map_layers][]", key, @setting.map_layers.include?(key), id: "system_layer_#{key}" %> <%= label %></label><% end %>
+          <%= hidden_field_tag "system_setting[map_layers][]", "" %>
+        </fieldset>
+        <label class="span-2">URL ข้อมูลอาคาร (Vector tiles)<%= form.url_field :building_tiles_url, placeholder: ENV["BUILDING_TILES_URL"].presence || "https://map.example.go.th/data/building-polygon.json" %>
+          <small>TileJSON จาก TileServer GL (<code>/data/&lt;ชื่อชุดข้อมูล&gt;.json</code>) หรือ URL แบบ <code>…/{z}/{x}/{y}.pbf</code> — เบราว์เซอร์ของผู้ใช้โหลด tile จาก URL นี้โดยตรง จึงต้องเข้าถึงได้จากเครื่องผู้ใช้และเปิด CORS<% if @setting.building_tiles_url.blank? && ENV["BUILDING_TILES_URL"].present? %> · ตอนนี้ใช้ค่าจาก .env<% end %></small></label>
+        <label>ชื่อชั้นข้อมูลใน tile (ไม่บังคับ)<%= form.text_field :building_tiles_layer, placeholder: "เช่น building-polygon" %><small>เว้นว่างถ้า tileset มีชั้นเดียว · ใส่เมื่อใช้ tileset รวมหลายชั้น เช่น <code>buildingpolygon</code></small></label>
+      </div>
+    </section>
+
+    <section class="settings-card" id="settings-registration">
+      <header><span class="material-symbols-outlined">how_to_reg</span><div><h2>การลงทะเบียนหน่วยงาน</h2><p>หน้า <%= link_to organization_registration_url, organization_registration_url, target: "_blank" %> ให้ อบต./เทศบาลสมัครเอง ยืนยัน OTP แล้วรอผู้ดูแลระบบอนุมัติ</p></div></header>
+      <div class="settings-toggles"><label class="settings-switch"><%= form.check_box :registration_enabled %><span><b>เปิดรับลงทะเบียน</b><small>ปิดเพื่อหยุดรับคำขอใหม่ชั่วคราว (คำขอที่ส่งแล้วยังพิจารณาได้)</small></span></label></div>
+      <div class="settings-grid">
+        <label class="span-2">ข้อตกลงการใช้บริการ (เว้นว่างเพื่อใช้ฉบับเริ่มต้น)<%= form.text_area :registration_terms, rows: 6, placeholder: RegistrationPolicy::DEFAULT_TERMS.truncate(300) %><small>ฉบับปัจจุบัน <code><%= RegistrationPolicy.terms_version %></code> — เมื่อแก้ข้อความ เลขฉบับจะเปลี่ยน และผู้สมัครใหม่ต้องยอมรับฉบับใหม่ · ฉบับเริ่มต้นเป็นร่าง ควรให้ฝ่ายกฎหมายตรวจก่อนใช้งานจริง</small></label>
+        <label class="span-2">ประกาศความเป็นส่วนตัว (PDPA) (เว้นว่างเพื่อใช้ฉบับเริ่มต้น)<%= form.text_area :registration_pdpa, rows: 6, placeholder: RegistrationPolicy::DEFAULT_PDPA.truncate(300) %><small>ฉบับปัจจุบัน <code><%= RegistrationPolicy.pdpa_version %></code></small></label>
+      </div>
+    </section>
+
+    <section class="settings-card" id="settings-demo">
+      <header><span class="material-symbols-outlined">science</span><div><h2>ข้อมูลสาธิต (Demo)</h2><p>ข้อมูลจำลองสำหรับนำเสนอ — มีป้าย "ข้อมูลจำลอง" กำกับ ปิดเพื่อซ่อนจากทุกรายการ แผนที่ แผนภูมิ และสถิติ โดยข้อมูลยังอยู่ในระบบ</p></div></header>
+      <div class="settings-toggles"><label class="settings-switch"><%= form.check_box :demo_data_visible %><span><b>แสดงข้อมูลสาธิต</b><small>ตอนนี้มี <%= DemoData::KINDS.map { |key, kind| "#{kind[:label]} #{@demo_counts[key]} รายการ" }.join(" · ") %> — ปิดก่อนใช้งานจริงเพื่อไม่ให้ปนกับสถิติจริง</small></span></label></div>
+    </section>
+
+    <div class="settings-actions"><%= form.submit "บันทึกการตั้งค่าระบบ", class: "button-link primary" %><% if @setting.updated_by %><small>แก้ไขล่าสุดโดย <%= @setting.updated_by %> · <%= thai_short_datetime(@setting.updated_at) %></small><% end %></div>
+  <% end %>
+
+  <section class="settings-card settings-demo-purge">
+    <header><span class="material-symbols-outlined">delete_sweep</span><div><h2>ลบข้อมูลสาธิตออกจากระบบ</h2><p>ลบถาวรเฉพาะรายการที่ทำเครื่องหมายเป็นข้อมูลสาธิต ข้อมูลจริงไม่ถูกแตะ สร้างใหม่ได้ด้วยคำสั่ง rake ที่ระบุ</p></div></header>
+    <div class="settings-demo-actions">
+      <% DemoData::KINDS.each do |key, kind| %>
+        <div><b><%= kind[:label] %></b><small><%= @demo_counts[key] %> รายการ <% if kind[:task] %>· สร้างใหม่: <code>bin/rails <%= kind[:task] %></code><% end %></small>
+          <%= button_to "ลบ#{kind[:label]}สาธิต", purge_demo_data_system_settings_path(kind: key), class: "button-link danger", disabled: @demo_counts[key].zero?,
+                form: { data: { purge_confirm: "ลบ#{kind[:label]}ที่เป็นข้อมูลสาธิตทั้งหมด #{@demo_counts[key]} รายการ? ลบแล้วกู้คืนไม่ได้" }, onsubmit: "return confirm(this.dataset.purgeConfirm)" } %>
+        </div>
+      <% end %>
+    </div>
+  </section>
+<% end %>

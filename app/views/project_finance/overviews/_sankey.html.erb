@@ -1,0 +1,39 @@
+<section class="users-card finance-sankey" aria-labelledby="finance-sankey-title">
+  <h2 id="finance-sankey-title">ที่มาและการใช้เงิน</h2>
+  <% if sankey.empty? %>
+    <p class="sankey-empty">ยังไม่มีตัวเลขสำหรับแผนภาพ</p>
+  <% else %>
+    <% w = FiscalYearBudgetSankey::NODE_WIDTH %>
+    <% labels = sankey.nodes.index_by(&:key) %>
+    <% total = labels.fetch("total") %>
+    <% summary_label = "แผนภาพที่มาและการใช้เงิน: รายรับ #{finance_amount(sankey.revenue_total)} บาท รายจ่าย #{finance_amount(sankey.expense_total)} บาท " +
+         (sankey.deficit.positive? ? "รายจ่ายเกินรายรับ #{finance_amount(sankey.deficit)} บาท" : "คงเหลือ #{finance_amount(sankey.balance)} บาท") %>
+    <svg class="sankey" viewBox="0 0 <%= sankey.width %> <%= sankey.height %>" width="100%" role="img" aria-label="<%= summary_label %>" xmlns="http://www.w3.org/2000/svg">
+      <g class="sankey-links">
+        <% sankey.links.each do |link| %>
+          <% kind = link.to == "total" ? "revenue" : (link.to == "balance" ? "balance" : "expense") %>
+          <path class="sankey-link <%= kind %>" d="<%= link.path %>"><title><%= labels.fetch(link.from).label %> → <%= labels.fetch(link.to).label %>: <%= finance_amount(link.amount) %> บาท</title></path>
+        <% end %>
+      </g>
+      <g class="sankey-nodes">
+        <% sankey.nodes.each do |node| %>
+          <% kind = { 0 => "revenue", 1 => "total" }.fetch(node.column) { node.key == "balance" ? "balance" : "expense" } %>
+          <rect class="sankey-node <%= kind %>" x="<%= node.x.to_f.round(2) %>" y="<%= node.y.to_f.round(2) %>" width="<%= w %>" height="<%= node.height.to_f.round(2) %>"><title><%= node.label %>: <%= finance_amount(node.amount) %> บาท</title></rect>
+        <% end %>
+        <% if sankey.deficit.positive? %>
+          <% filled = sankey.revenue_total / total.amount * total.height %>
+          <rect class="sankey-deficit" x="<%= total.x.to_f.round(2) %>" y="<%= (total.y + filled).to_f.round(2) %>" width="<%= w %>" height="<%= (total.height - filled).to_f.round(2) %>"><title>รายจ่ายเกินรายรับ: <%= finance_amount(sankey.deficit) %> บาท</title></rect>
+        <% end %>
+      </g>
+      <g class="sankey-labels">
+        <text class="sankey-label total" x="<%= (total.x + w / 2.0).round(2) %>" y="<%= (total.y - 8).to_f.round(2) %>" text-anchor="middle"><%= "รวม #{finance_short_amount(total.amount, million_unit: 'ล้านบาท')}" %></text>
+        <% sankey.label_positions(0).each do |key, y| %>
+          <text class="sankey-label" x="<%= labels[key].x - 6 %>" y="<%= y.to_f.round(2) %>" text-anchor="end" dominant-baseline="middle"><%= labels[key].label %> <tspan class="sankey-amount"><%= finance_short_amount(labels[key].amount) %></tspan></text>
+        <% end %>
+        <% sankey.label_positions(2).each do |key, y| %>
+          <text class="sankey-label" x="<%= (labels[key].x + w + 6).to_f.round(2) %>" y="<%= y.to_f.round(2) %>" text-anchor="start" dominant-baseline="middle"><%= labels[key].label %> <tspan class="sankey-amount"><%= finance_short_amount(labels[key].amount) %></tspan></text>
+        <% end %>
+      </g>
+    </svg>
+  <% end %>
+</section>

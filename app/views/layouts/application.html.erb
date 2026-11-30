@@ -1,29 +1,85 @@
 <!DOCTYPE html>
 <html lang="th">
   <head>
-    <title>Smart City</title>
+    <title><%= system_name %></title>
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <%= csrf_meta_tags %><%= csp_meta_tag %>
+    <meta name="geocoder-url" content="<%= system_setting.effective_geocoder_url %>">
+    <% if user_signed_in? %><script>window.SMART_TAMBON_MAP_DEFAULTS = <%= raw json_escape(map_defaults.to_json) %>;</script><% end %>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=account_balance,school,heart_plus,folded_hands,star,directions_car,electrical_services,local_mall,emergency_home,near_me,location_on,timeline,pentagon" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
     <script src="https://cdn.jsdelivr.net/npm/ol@10.6.1/dist/ol.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js" defer></script>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cesium@1.125.0/Build/Cesium/Widgets/widgets.css">
-    <script>window.CESIUM_BASE_URL = "https://cdn.jsdelivr.net/npm/cesium@1.125.0/Build/Cesium/";</script>
-    <script src="https://cdn.jsdelivr.net/npm/cesium@1.125.0/Build/Cesium/Cesium.js" defer></script>
+    <script>
+      window.CESIUM_BASE_URL = "https://cdn.jsdelivr.net/npm/cesium@1.125.0/Build/Cesium/";
+      // CesiumJS is several MB, so it is fetched only when a 3D view is opened, not on every page load.
+      window.loadCesium = () => window.Cesium ? Promise.resolve(window.Cesium) : (window.cesiumRequest ||= new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = `${window.CESIUM_BASE_URL}Cesium.js`;
+        script.onload = () => resolve(window.Cesium);
+        script.onerror = () => { window.cesiumRequest = null; reject(new Error("ไม่สามารถโหลดแผนที่ 3D ได้")); };
+        document.head.appendChild(script);
+      }));
+    </script>
     <%= stylesheet_link_tag "application", "data-turbo-track": "reload" %>
     <%= stylesheet_link_tag "auth", "data-turbo-track": "reload" %>
     <%= stylesheet_link_tag "dashboard", "data-turbo-track": "reload" %>
     <%= stylesheet_link_tag "dashboard_responsive", "data-turbo-track": "reload" %>
     <%= stylesheet_link_tag "place_data", "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "dataset_import", "data-turbo-track": "reload" %>
     <%= stylesheet_link_tag "cesium_terrain", "data-turbo-track": "reload" %>
     <%= stylesheet_link_tag "flood_simulator", "data-turbo-track": "reload" %>
     <%= stylesheet_link_tag "map_fix", "data-turbo-track": "reload" %>
     <%= stylesheet_link_tag "gis_reference", "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "header_cleanup", "data-turbo-track": "reload" %>
     <%= stylesheet_link_tag "analysis_records", "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "resource_rules", "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "resource_rules_heading", "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "resource_rules_wizard", "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "resource_rules_hotspot", "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "resource_rules_readability", "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "incidents", "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "incident_tabs", "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "incident_assessment", "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "incident_sources", "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "public_incident_report", "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "public_incident_map", "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "typography", "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "sidebar_collapse", "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "theme", "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "cctv", "data-turbo-track": "reload" %>
+    <%= javascript_include_tag "cctv_player", defer: true, "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "projects", "data-turbo-track": "reload" %>
+    <%= javascript_include_tag "project_layer", defer: true, "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "activities", "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "settings", "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "broadcasts", "data-turbo-track": "reload" %>
+    <%= javascript_include_tag "activity_layer", defer: true, "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "fire_hotspots", "data-turbo-track": "reload" %>
+    <%= javascript_include_tag "fire_hotspot_layer", defer: true, "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "gistda_disaster_layers", "data-turbo-track": "reload" %>
+    <%= javascript_include_tag "gistda_disaster_layers", defer: true, "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "building_layer", "data-turbo-track": "reload" %>
+    <%= javascript_include_tag "building_layer", defer: true, "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "disaster_event_layer", "data-turbo-track": "reload" %>
+    <%= javascript_include_tag "disaster_event_layer", defer: true, "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "weather_panel", "data-turbo-track": "reload" %>
+    <%= javascript_include_tag "weather_panel", defer: true, "data-turbo-track": "reload" %>
+    <%= javascript_include_tag "location_picker", defer: true, "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "announcements", "data-turbo-track": "reload" %>
+    <%= javascript_include_tag "announcements", defer: true, "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "image_library", "data-turbo-track": "reload" %>
+    <%= javascript_include_tag "image_library", defer: true, "data-turbo-track": "reload" %>
     <%= javascript_include_tag "application", defer: true, "data-turbo-track": "reload" %>
+    <%= javascript_include_tag "sidebar_collapse", defer: true, "data-turbo-track": "reload" %>
+    <%= javascript_include_tag "resource_rules", defer: true, "data-turbo-track": "reload" %>
+    <%= javascript_include_tag "incidents", defer: true, "data-turbo-track": "reload" %>
+    <%= javascript_include_tag "incident_assessment", defer: true, "data-turbo-track": "reload" %>
+    <%= javascript_include_tag "public_incident_report", defer: true, "data-turbo-track": "reload" %>
   </head>
-  <body class="<%= 'auth-page' if devise_controller? %>"><%= yield %></body>
+  <body class="<%= 'auth-page' if devise_controller? %>" <%= tag.attributes(data: { announcement_feed_url: (feed_announcements_path if announcement_feed) }) %>><%= render "shared/impersonation_banner" if user_signed_in? && session[:impersonator_id] %><%= yield %><%= render "announcements/popup", feed: announcement_feed if announcement_feed %></body>
 </html>

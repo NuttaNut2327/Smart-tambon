@@ -1,0 +1,47 @@
+<div class="destination-fields" data-destination-fields>
+  <% manual_entry = local_assigns.fetch(:manual_entry, false) %>
+  <div class="automatic-destination-note">
+    <b>บันทึกเข้าสู่<%= ImportedDataset::TYPE_LABELS.fetch(selected_type) %>อัตโนมัติ</b>
+    <span><%= manual_entry ? "ระบบจะเพิ่มรายการนี้ในรุ่นข้อมูลที่กรอกด้วยตนเองล่าสุด หากข้อมูลปัจจุบันมาจากไฟล์ ระบบจะสร้างรุ่นข้อมูลสำหรับแก้ไขให้อัตโนมัติ" : "ระบบจะใช้ชุดข้อมูลหลักของพื้นที่และสร้างเป็นรุ่นข้อมูลใหม่ หากยังไม่มี ระบบจะสร้างชุดข้อมูลหลักให้ครั้งแรก" %></span>
+  </div>
+  <% if current_user.system_admin? %>
+  <label>พื้นที่
+    <select name="subdistrict_id" <%= "required" unless current_user.system_admin? %>>
+      <option value="">เลือกพื้นที่</option>
+      <% subdistricts.each do |subdistrict| %>
+        <option value="<%= subdistrict.id %>" <%= "selected" if subdistrict.id == current_user.subdistrict_id %>><%= subdistrict.name_th %><%= " · #{subdistrict.province.name_th}" if subdistrict.province %></option>
+      <% end %>
+    </select>
+  </label>
+  <% end %>
+  <% unless manual_entry %><fieldset class="custom-import-mode system-import-mode">
+    <legend>ต้องการนำเข้าข้อมูลแบบไหน?</legend>
+    <label>
+      <input type="radio" name="import_mode" value="insert" checked>
+      <span><b>เพิ่มเข้าอย่างเดียว (Insert)</b><small>เก็บข้อมูลเดิมทั้งหมดและเพิ่มทุกรายการจากไฟล์เป็นรายการใหม่</small></span>
+    </label>
+    <label>
+      <input type="radio" name="import_mode" value="upsert">
+      <span><b>เพิ่มและอัปเดตรายการที่ตรงกัน (Upsert)</b><small>ค้นหาด้วยรหัสเดิม หรือชื่อและหน่วยงาน/ทีมที่เลือก แล้วอัปเดตรายการที่ตรงกันและเพิ่มรายการใหม่</small></span>
+    </label>
+    <label class="replace-import-option">
+      <input type="radio" name="import_mode" value="replace">
+      <span><b>แทนที่ทั้งหมด (Replace)</b><small>ข้อมูลปัจจุบันจะเหลือเฉพาะรายการจากไฟล์นี้ และอาจกระทบข้อมูลอื่นที่เชื่อมโยงอยู่</small></span>
+    </label>
+    <div class="import-impact-warning" data-replace-warning hidden><b>คำเตือนก่อนแทนที่ข้อมูล</b><span><%= selected_type == "agencies" ? "ข้อมูลหน่วยงานเชื่อมโยงกับทีม บุคลากร ทรัพยากร อุปกรณ์ วัสดุสิ้นเปลือง และข้อมูลการปฏิบัติงาน การแทนที่อาจทำให้ข้อมูลที่เคยบันทึกไว้ไม่สามารถเชื่อมโยงกับหน่วยงานเดิมได้" : "การแทนที่ทั้งหมดอาจทำให้ข้อมูลที่ระบบส่วนอื่นอ้างอิงอยู่ไม่สามารถเชื่อมโยงกับรายการเดิมได้" %></span></div>
+  </fieldset><% end %>
+  <% if selected_type == "village_boundaries" %>
+    <div class="map-option map-option-note">ระบบจะสร้างชั้นข้อมูลแบบพื้นที่ และจับคู่กับประชากรด้วยรหัสหมู่บ้าน หรือ ตำบล + หมู่ที่</div>
+  <% elsif selected_type != "population" %>
+    <label class="map-option"><input type="checkbox" name="map_enabled" value="1" <%= "checked" if %w[agencies incidents cctv_devices water_level_sensors pm25_sensors location_trackers].include?(selected_type) %>> สร้าง/อัปเดตเป็นชั้นข้อมูลบนแผนที่ <small>ต้องมีละติจูดและลองจิจูด</small></label>
+  <% else %>
+    <div class="map-option map-option-note">ข้อมูลประชากรใช้งานได้โดยไม่ต้องมีขอบเขต และสามารถนำเข้าขอบเขตหมู่บ้านมาเชื่อมภายหลังได้</div>
+  <% end %>
+  <% if local_assigns.fetch(:show_version_name, true) %>
+    <label>ชื่อรุ่นข้อมูล
+      <input name="version_name" value="<%= "#{ImportedDataset::TYPE_LABELS.fetch(selected_type)} #{Time.zone.today.strftime('%d-%m-%Y')}" %>" required maxlength="120">
+      <small>แก้ไขชื่อได้ก่อนบันทึก</small>
+    </label>
+  <% end %>
+  <label><%= manual_entry ? "รายละเอียดการเพิ่มข้อมูล" : "รายละเอียดรุ่นข้อมูล" %><input name="change_note" placeholder="<%= manual_entry ? 'เช่น เพิ่มวัสดุสำหรับงานป้องกันภัย' : 'เช่น นำเข้าข้อมูลเดือนกันยายน 2569' %>"></label>
+</div>

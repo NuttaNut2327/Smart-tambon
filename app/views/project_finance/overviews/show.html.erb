@@ -1,0 +1,79 @@
+<% finance_area = current_user.access_area&.name.presence || current_user.subdistrict&.name_th || "ประเทศไทย" %>
+<div class="shell dashboard-shell gis-dashboard users-shell cctv-shell project-shell">
+  <%= render "dashboard/sidebar", active_nav: :projects, initial_area: finance_area %>
+  <main class="dashboard-main content">
+    <header class="dashboard-header gis-topbar"><div><p class="topbar-kicker"><%= system_name %></p><span class="breadcrumb"><span id="selection-label"><%= finance_area %></span><b>›</b><span>ภาพรวมการเงิน</span></span></div><div class="header-avatar"><%= current_user.username.first.upcase %></div></header>
+    <div class="dashboard-content users-page users-workspace">
+      <% if system_admin_hint? %>
+        <section class="city-heading users-title-row"><div><p class="page-kicker">ภาพรวมการเงิน</p><h1>ภาพรวมการเงิน</h1></div></section>
+        <%= render "projects/tabs", active: :finance %>
+        <section class="users-card"><div class="cctv-empty"><span class="material-symbols-outlined">account_balance_wallet</span><b>ผู้ดูแลระบบไม่ได้สังกัดองค์การบริหารส่วนตำบลใด</b><p>เลือกองค์กรแล้วสลับเข้าใช้งานในฐานะองค์กรนั้น จึงจะเห็นข้อมูลการเงิน</p><%= link_to "ไปที่รายชื่อองค์กร", admin_organizations_path, class: "button-link primary" %></div></section>
+      <% else %>
+        <% mode_params = { fiscal_year: fiscal_year, compare: @summary&.compare&.fiscal_year }.compact %>
+        <section class="city-heading users-title-row"><div><p class="page-kicker">ภาพรวมการเงิน</p><h1>ภาพรวมการเงิน ปีงบประมาณ <%= fiscal_year %></h1><p>รายรับ รายจ่าย และการเบิกจ่ายตามข้อบัญญัติของปีนี้</p></div>
+          <% if @budget %><%= link_to project_finance_edit_budget_path(fiscal_year), class: "button-link" do %><span class="material-symbols-outlined">edit_note</span>กรอกข้อมูล<% end %><% end %>
+        </section>
+        <%= render "projects/tabs", active: :finance %>
+
+        <section class="users-card finance-controls">
+          <nav class="finance-years" aria-label="ปีงบประมาณ">
+            <% @years.each do |year| %><%= link_to year, project_finance_overview_path(fiscal_year: year, mode: @mode), class: ["finance-year", ("active" if year == fiscal_year)] %><% end %>
+          </nav>
+          <% if @budget %>
+            <nav class="finance-modes" aria-label="มุมมอง">
+              <%= link_to "ตามข้อบัญญัติ", project_finance_overview_path(mode_params.merge(mode: "planned")), class: ["finance-mode", ("active" if @mode == "planned")] %>
+              <%= link_to "จ่ายจริง", project_finance_overview_path(mode_params.merge(mode: "actual")), class: ["finance-mode", ("active" if @mode == "actual")] %>
+            </nav>
+            <% if @compare_years.any? %>
+              <%= form_with url: project_finance_overview_path, method: :get, class: "finance-compare-form" do %>
+                <%= hidden_field_tag :fiscal_year, fiscal_year, id: nil %>
+                <%= hidden_field_tag :mode, @mode, id: nil %>
+                <label>เทียบกับปี…
+                  <%= select_tag :compare, options_for_select(@compare_years, @summary.compare&.fiscal_year), include_blank: "ไม่เทียบ", onchange: "this.form.submit()" %>
+                </label>
+                <noscript><button type="submit" class="button-link">เทียบ</button></noscript>
+              <% end %>
+            <% end %>
+          <% end %>
+        </section>
+
+        <% if @budget.nil? %>
+          <section class="users-card"><div class="cctv-empty"><span class="material-symbols-outlined">account_balance_wallet</span><b>ยังไม่มีข้อมูลการเงินปี <%= fiscal_year %></b>
+            <% if @can_start %><%= link_to "เริ่มกรอกปีงบ #{fiscal_year}", project_finance_edit_budget_path(fiscal_year), class: "button-link primary" %><% else %><p>เมื่อเจ้าหน้าที่กรอกข้อมูลแล้ว ภาพรวมจะแสดงที่นี่</p><% end %>
+          </div></section>
+        <% else %>
+          <% planned = @mode == "planned" %>
+          <% key = planned ? :revised : :actual %>
+          <% revenue = @summary.totals(:revenue) %>
+          <% expense = @summary.totals(:expense) %>
+          <% balance = @summary.balance(@mode) %>
+          <% change = @summary.change_percent(:expense) %>
+          <% adjusted = expense[:revised] != expense[:original] || revenue[:revised] != revenue[:original] %>
+          <% no_attachment = @budget.simulated? ? [] : @summary.periods_with_data.select { |period| Array(@budget.period(period)&.attachments).empty? } %>
+          <% unless @summary.missing_quarters.empty? && @summary.unapproved_periods.empty? && @summary.latest_quarter.nil? && no_attachment.empty? %>
+            <div class="finance-notes">
+              <% if @summary.latest_quarter %><span class="finance-note">ข้อมูลจ่ายจริงถึง <%= finance_period_label(@summary.latest_quarter) %></span><% end %>
+              <% @summary.missing_quarters.each do |quarter| %><span class="finance-note warn">ยังไม่ได้กรอก <%= finance_period_label(quarter) %></span><% end %>
+              <% if @summary.unapproved_periods.any? %><span class="finance-note warn">ยังไม่อนุมัติ: <%= @summary.unapproved_periods.map { |period| finance_period_label(period) }.join(", ") %></span><% end %>
+              <% no_attachment.each do |period| %><span class="finance-note no-attachment"><%= finance_period_label(period) %>: ไม่มีเอกสารอ้างอิง</span><% end %>
+            </div>
+          <% end %>
+          <section class="finance-cards">
+            <article class="finance-card"><span>รายรับ</span><strong><%= finance_amount(revenue[key]) %></strong>
+              <% if planned && revenue[:revised] != revenue[:original] %><small>ตั้งต้น <%= finance_amount(revenue[:original]) %> · ปรับ <%= finance_signed_amount(revenue[:revised] - revenue[:original]) %></small><% end %></article>
+            <article class="finance-card"><span>รายจ่าย</span><strong><%= finance_amount(expense[key]) %></strong>
+              <% if planned && expense[:revised] != expense[:original] %><small>ตั้งต้น <%= finance_amount(expense[:original]) %> · ปรับ <%= finance_signed_amount(expense[:revised] - expense[:original]) %></small><% end %></article>
+            <article class="finance-card"><span>คงเหลือ</span><strong class="<%= 'negative' if balance.negative? %>"><%= finance_amount(balance) %></strong><small><%= planned ? "รายรับ − รายจ่าย ตามข้อบัญญัติ" : "รายรับ − รายจ่าย จ่ายจริง" %></small></article>
+            <article class="finance-card"><span>% เบิกจ่าย</span><strong><%= finance_percent(@summary.spend_percent) %></strong><small>จ่ายจริงต่องบรายจ่ายหลังปรับ</small></article>
+            <% if @summary.compare? %>
+              <article class="finance-card"><span>% เปลี่ยนแปลง</span><strong class="<%= 'negative' if change&.negative? %>"><%= change.nil? ? "-" : "#{change.positive? ? '+' : ''}#{finance_percent(change)}" %></strong><small>รายจ่ายจริงเทียบปี <%= @summary.compare.fiscal_year %></small></article>
+            <% end %>
+          </section>
+
+          <%= render "project_finance/overviews/sankey", sankey: FiscalYearBudgetSankey.new(@summary, mode: @mode) %>
+          <%= render "project_finance/overviews/spend_table", summary: @summary, fiscal_year: fiscal_year %>
+        <% end %>
+      <% end %>
+    </div>
+  </main>
+</div>

@@ -1,0 +1,63 @@
+<% active_nav = local_assigns.fetch(:active_nav, nil)&.to_sym %>
+<% sidebar_assigned_subdistrict = local_assigns[:assigned_subdistrict] || (current_user.subdistrict unless system_admin?) %>
+<% sidebar_provinces = local_assigns[:provinces] || (global_viewer? ? Province.alphabetical : (sidebar_assigned_subdistrict ? [sidebar_assigned_subdistrict.province] : [])) %>
+<% sidebar_initial_area = local_assigns[:initial_area].presence || current_user.access_area&.name.presence || sidebar_assigned_subdistrict&.name_th || "ประเทศไทย" %>
+<% sidebar_local_admin = current_user.subdistrict_admin? %>
+<% sidebar_local_account = !current_user.system_admin? %>
+
+<aside class="dashboard-sidebar sidebar">
+  <div class="dashboard-brand brand">
+    <%= image_tag system_logo_src, class: "smart-tambon-logo sidebar-brand-logo", alt: "" %>
+    <div><strong><%= system_short_name %></strong></div>
+    <button type="button" class="sidebar-collapse-toggle" data-sidebar-collapse aria-expanded="true" aria-label="ย่อเมนูหลัก" title="ย่อเมนูหลัก">
+      <span class="material-symbols-outlined">chevron_left</span>
+    </button>
+  </div>
+  <div class="scope-summary"><small>ขอบเขตการดูแล</small><div><b><%= current_user.system_admin? ? "ทุกพื้นที่ทั่วประเทศ" : sidebar_initial_area %></b><% if sidebar_local_admin %><button type="button" class="scope-name-edit" data-area-name-edit aria-label="แก้ไขชื่อขอบเขตพื้นที่" title="แก้ไขชื่อขอบเขตพื้นที่">✎</button><% end %></div></div>
+  <div class="sidebar-menu-label">เมนูหลัก</div>
+  <nav class="primary-nav" aria-label="เมนูหลัก">
+    <%= link_to root_path, class: "primary-nav-item #{'active' if active_nav == :overview}", data: { turbo: false } do %><span class="material-symbols-outlined">home</span>ภาพรวมเมือง<% end %>
+    <%= link_to situation_assessment_path, class: "primary-nav-item #{'active' if active_nav == :city_map}", data: { turbo: false } do %><span class="material-symbols-outlined">map</span>แผนที่เมือง<% end %>
+    <%= link_to general_incidents_path, class: "primary-nav-item #{'active' if active_nav == :general_incidents}", data: { turbo: false, incident_nav: true } do %><span class="material-symbols-outlined">campaign</span>เหตุการณ์ทั่วไป<% if pending_incident_count.positive? %><em class="nav-alert-count" data-pending-incident-count><%= pending_incident_count %></em><% end %><% end %>
+    <%= link_to disasters_path, class: "primary-nav-item #{'active' if active_nav == :disasters}", data: { turbo: false } do %><span class="material-symbols-outlined">warning</span>ภัยพิบัติ<% if pending_disaster_count.positive? %><em class="nav-alert-count"><%= pending_disaster_count %></em><% end %><% end %>
+    <%= link_to disaster_statistics_path, class: "primary-nav-item #{'active' if active_nav == :disaster_statistics}", data: { turbo: false } do %><span class="material-symbols-outlined">monitoring</span>สถิติภัยพิบัติ<% end %>
+    <%= link_to resource_rules_path, class: "primary-nav-item #{'active' if active_nav == :resource_rules}", data: { turbo: false } do %><span class="material-symbols-outlined">rule</span>กฎการประเมินทรัพยากร<% end %>
+    <%= link_to activities_path, class: "primary-nav-item #{'active' if active_nav == :activities}", data: { turbo: false } do %><span class="material-symbols-outlined">festival</span>กิจกรรมในพื้นที่<% if pending_activity_count.positive? %><em class="nav-alert-count"><%= pending_activity_count %></em><% end %><% end %>
+    <%= link_to broadcasts_path, class: "primary-nav-item #{'active' if active_nav == :broadcasts}", data: { turbo: false } do %><span class="material-symbols-outlined">podcasts</span>ข่าวประชาสัมพันธ์<% end %>
+    <%= link_to cctv_cameras_path, class: "primary-nav-item #{'active' if active_nav == :cctv_cameras}", data: { turbo: false } do %><span class="material-symbols-outlined">videocam</span>กล้องวงจรปิด<% end %>
+    <%= link_to projects_path, class: "primary-nav-item #{'active' if active_nav == :projects}", data: { turbo: false } do %><span class="material-symbols-outlined">assignment</span>โครงการ<% end %>
+    <%= link_to data_layers_path, class: "primary-nav-item #{'active' if active_nav == :data_layers}", data: { turbo: false } do %><span class="material-symbols-outlined">upload</span>นำเข้าข้อมูล<% end %>
+    <%= link_to ai_assistant_path, class: "primary-nav-item #{'active' if active_nav == :ai_assistant}", data: { turbo: false } do %><span class="material-symbols-outlined">smart_toy</span>ผู้ช่วย AI<% end %>
+    <% if user_manager? %><%= link_to users_path, class: "primary-nav-item #{'active' if active_nav == :users}" do %><span class="material-symbols-outlined">manage_accounts</span>จัดการผู้ใช้<% end %><% end %>
+    <% if system_admin? %><%= link_to admin_organizations_path, class: "primary-nav-item #{'active' if active_nav == :admin_organizations}", data: { turbo: false } do %><span class="material-symbols-outlined">account_balance</span>หน่วยงาน (อบต.)<% if (pending_registrations = OrganizationRegistration.pending.count).positive? %><em class="nav-alert-count"><%= pending_registrations %></em><% end %><% end %><% end %>
+    <% if system_admin? %><%= link_to announcements_path, class: "primary-nav-item #{'active' if active_nav == :announcements}", data: { turbo: false } do %><span class="material-symbols-outlined">notifications</span>ประกาศถึงผู้ใช้<% end %><% end %>
+    <% if user_manager? %><%= link_to settings_path, class: "primary-nav-item #{'active' if active_nav == :settings}", data: { turbo: false } do %><span class="material-symbols-outlined">settings</span>ตั้งค่าระบบ<% end %><% end %>
+  </nav>
+  <% unless sidebar_local_account %><div class="sidebar-search area-search-wrap"><label class="search"><span>⌕</span><input id="area-search" type="search" placeholder="ค้นหาจังหวัดหรือ ตำบล" autocomplete="off" aria-controls="area-search-results" aria-expanded="false"></label><div id="area-search-results" class="area-search-results" role="listbox" hidden></div></div><% end %>
+  <% if sidebar_local_account %>
+    <nav id="area-tree" hidden aria-hidden="true">
+  <% else %>
+    <div class="sidebar-menu-label">ขอบเขตพื้นที่</div>
+    <nav id="area-tree" class="tree dashboard-tree">
+  <% end %>
+    <% if current_user.access_area %><button class="tree-row direct-access-area" data-name="<%= current_user.access_area.name %>"><span aria-hidden="true">⌖</span><%= current_user.access_area.name %></button>
+    <% elsif sidebar_assigned_subdistrict %><button class="tree-row direct-subdistrict" data-id="<%= sidebar_assigned_subdistrict.id %>" data-province-id="<%= sidebar_assigned_subdistrict.province_id %>" data-name="<%= sidebar_assigned_subdistrict.name_th %>"><span aria-hidden="true">⌖</span><%= sidebar_assigned_subdistrict.name_th %></button>
+    <% else %><% sidebar_provinces.each do |province| %><div class="province" data-name="<%= province.name_th %>"><button class="tree-row province-button" data-id="<%= province.id %>"><span class="chevron">›</span><span>▰</span><%= province.name_th %></button><div class="children" hidden></div></div><% end %><% end %>
+  </nav>
+  <div class="sidebar-user user"><div class="avatar"><%= current_user.username.first.upcase %></div><div><b><%= current_user.username %></b><small><%= current_user.role_label %></small></div></div>
+  <p class="sidebar-system-status"><i></i> ระบบทำงานปกติ <span>อัปเดต <%= Time.current.strftime("%H:%M") %> น.</span></p>
+  <%= button_to "ออกจากระบบ", destroy_user_session_path, method: :delete, class: "logout" %>
+</aside>
+
+<section class="incoming-incident-notification" data-incident-notification data-notification-url="<%= incident_notification_path %>" data-notification-popup="<%= organization_setting&.notify_new_incidents != false %>" data-notification-sound="<%= organization_setting&.notification_sound == true %>" role="alert" aria-live="assertive" hidden>
+  <span class="material-symbols-outlined incoming-incident-icon" aria-hidden="true">notification_important</span>
+  <div class="incoming-incident-content">
+    <strong>มีเหตุการณ์แจ้งเข้ามาใหม่</strong>
+    <span data-incident-notification-code></span>
+    <p data-incident-notification-title></p>
+  </div>
+  <%= link_to "เปิดดูเหตุการณ์", general_incidents_path, class: "incoming-incident-open", data: { incident_notification_open: true } %>
+  <button type="button" class="incoming-incident-close" data-incident-notification-close aria-label="ปิดการแจ้งเตือน">
+    <span class="material-symbols-outlined" aria-hidden="true">close</span>
+  </button>
+</section>
