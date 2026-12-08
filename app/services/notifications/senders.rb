@@ -240,16 +240,21 @@ module Notifications
       end
     end
 
-    # Village PA system: the speaker controller turns the published Thai text into speech.
+    # Village PA commands use the base topic for TTS and its /link subtopic for audio.
     class PaMqtt < Base
-      def deliver(text, **)
+      def deliver(text, tag: nil, data: {}, **)
         raise DeliveryError, "ยังไม่มีข้อความสำหรับส่งเสียงตามสาย" if text.blank?
 
-        payload = { text:, lang: "th" }
+        clips = tag == "broadcast" ? data[:pa_clips] : nil
+        speech = { text:, lang: "th" }
+        speech.merge!(data.slice(:speed, :repeat).compact) if tag == "broadcast"
+        link_topic = "#{@channel.target.delete_suffix('/')}/link"
         client = PaMqttConnection.build(@setting.pa_mqtt_connection)
         client.connect do |connection|
-          # QoS 1 + retained so a speaker that reconnects still receives the latest broadcast.
-          connection.publish(@channel.target, payload.to_json, true, 1)
+          # Playback commands share /link, so retain only the existing TTS message.
+          connection.publish(link_topic, clips[:intro].to_json, false, 1) if clips&.key?(:intro)
+          connection.publish(@channel.target, speech.to_json, true, 1)
+          connection.publish(link_topic, clips[:outro].to_json, false, 1) if clips&.key?(:outro)
         end
         @channel.target
       rescue PaMqttConnection::Error => error

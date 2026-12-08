@@ -1,4 +1,4 @@
-<%= render layout: "settings/frame", locals: { title: "ตั้งค่าเสียงตามสาย", kicker: "สำหรับผู้ดูแลประจำ อบต.", description: "จัดการจุดกระจายเสียงที่เลือกใช้ได้ในหน้าข่าวประชาสัมพันธ์", active: :pa_channels } do %>
+<%= render layout: "settings/frame", locals: { title: "ตั้งค่าเสียงตามสาย", kicker: "สำหรับผู้ดูแลประจำ อบต.", description: "จัดการจุดกระจายเสียงและคลังเสียงเปิด–ปิดสำหรับข่าวประชาสัมพันธ์", active: :pa_channels } do %>
   <section class="settings-card" id="settings-pa-channels">
     <header>
       <span class="material-symbols-outlined">campaign</span>
@@ -63,6 +63,76 @@
         </div>
       <% end %>
     </dialog>
+  </section>
+
+  <section class="settings-card settings-pa-audio-library" id="settings-pa-audio-library" aria-labelledby="settings-pa-audio-title">
+    <header>
+      <span class="material-symbols-outlined" aria-hidden="true">music_note</span>
+      <div><h2 id="settings-pa-audio-title">คลังเสียงเปิด–ปิด</h2><p>ไฟล์ในคลังนี้เลือกใช้เป็นเสียงเปิดหรือเสียงปิดได้จากหน้าข่าว</p></div>
+      <button type="button" class="button-link primary settings-pa-add" data-open-pa-audio aria-haspopup="dialog" aria-controls="pa-audio-upload-dialog">
+        <span class="material-symbols-outlined" aria-hidden="true">add</span>เพิ่มไฟล์เสียง
+      </button>
+    </header>
+    <% if flash[:pa_audio_notice].present? %><p class="activity-flash notice" role="status"><%= flash[:pa_audio_notice] %></p><% end %>
+    <% if flash[:pa_audio_delete_alert].present? %><p class="activity-flash alert" role="alert"><%= flash[:pa_audio_delete_alert] %></p><% end %>
+
+    <% if @pa_clips.empty? %>
+      <p class="settings-pa-empty">ยังไม่มีไฟล์เสียงในคลัง</p>
+    <% else %>
+      <ul class="settings-pa-clip-list">
+        <% @pa_clips.each do |clip| %>
+          <li>
+            <strong id="<%= dom_id(clip) %>"><%= clip.name %></strong>
+            <div class="settings-pa-clip-actions">
+              <audio controls preload="none" src="<%= broadcast_intro_path(clip) %>" aria-labelledby="<%= dom_id(clip) %>"></audio>
+              <%= form_with url: broadcast_intro_path(clip), method: :delete, data: { turbo: false } do |remove| %>
+                <%= remove.button "ลบ", type: "button", class: "button-link danger",
+                                  aria: { label: "ลบไฟล์เสียง #{clip.name}", haspopup: "dialog", controls: "pa-audio-delete-dialog" },
+                                  data: { pa_clip_delete: clip.name } %>
+              <% end %>
+            </div>
+          </li>
+        <% end %>
+      </ul>
+    <% end %>
+
+    <dialog id="pa-audio-upload-dialog" class="settings-confirm-dialog settings-pa-create-dialog" aria-labelledby="pa-audio-upload-title" <%= "data-reopen-pa-audio" if flash[:pa_audio_alert].present? %>>
+      <div class="settings-confirm-dialog-heading">
+        <span class="material-symbols-outlined" aria-hidden="true">music_note</span>
+        <div><h2 id="pa-audio-upload-title">เพิ่มไฟล์เสียง</h2></div>
+      </div>
+      <%= form_with url: broadcast_intros_path, scope: :broadcast_intro, multipart: true, data: { turbo: false } do |upload| %>
+        <div class="settings-confirm-dialog-body settings-grid">
+          <% if flash[:pa_audio_alert].present? %><p class="form-errors span-2" role="alert"><%= flash[:pa_audio_alert] %></p><% end %>
+          <label class="span-2">ชื่อที่แสดง (ไม่บังคับ)
+            <%= upload.text_field :name, value: flash[:pa_audio_name], maxlength: 100,
+                                  placeholder: "ใช้ชื่อไฟล์เมื่อเว้นว่าง", autofocus: flash[:pa_audio_alert].blank? %>
+          </label>
+          <label class="span-2">ไฟล์ MP3 ขนาดไม่เกิน 5 MB
+            <%= upload.file_field :audio, accept: ".mp3,audio/mpeg", required: true, autofocus: flash[:pa_audio_alert].present? %>
+          </label>
+        </div>
+        <div class="settings-confirm-dialog-actions">
+          <button type="button" class="button-link" data-close-pa-audio>ยกเลิก</button>
+          <%= upload.button "อัปโหลดไฟล์เสียง", type: "submit", class: "button-link primary" %>
+        </div>
+      <% end %>
+    </dialog>
+    <% if @pa_clips.any? %>
+      <dialog id="pa-audio-delete-dialog" class="settings-confirm-dialog settings-pa-create-dialog" aria-labelledby="pa-audio-delete-title" aria-describedby="pa-audio-delete-description">
+        <div class="settings-confirm-dialog-heading">
+          <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+          <div><h2 id="pa-audio-delete-title">ยืนยันการลบไฟล์เสียง</h2></div>
+        </div>
+        <div class="settings-confirm-dialog-body">
+          <p id="pa-audio-delete-description">ลบไฟล์เสียง <strong data-pa-clip-delete-name></strong> ออกจากคลังหรือไม่?</p>
+        </div>
+        <div class="settings-confirm-dialog-actions">
+          <button type="button" class="button-link" data-cancel-pa-clip-delete autofocus>ยกเลิก</button>
+          <button type="button" class="button-link danger" data-confirm-pa-clip-delete>ยืนยันการลบ</button>
+        </div>
+      </dialog>
+    <% end %>
   </section>
 <% end %>
 <%= javascript_include_tag "pa_channels", defer: true, "data-turbo-track": "reload" %>

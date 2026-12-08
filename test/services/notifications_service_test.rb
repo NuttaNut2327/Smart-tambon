@@ -74,6 +74,26 @@ class NotificationsServiceTest < ActiveSupport::TestCase
     end
   end
 
+  test "each optional PA speech setting is sent without adding the other field" do
+    setting = NotificationSetting.new(pa_mqtt_host: "pa.example.test")
+    channel = Struct.new(:kind, :target).new("pa_mqtt", "smarttambon/550513/1")
+    payloads = []
+    mqtt = Object.new
+    mqtt.define_singleton_method(:connect) { |&block| block.call(self) }
+    mqtt.define_singleton_method(:publish) { |topic, payload, *| payloads << [topic, JSON.parse(payload)] }
+
+    Notifications::PaMqttConnection.stub(:build, mqtt) do
+      [{ speed: 125 }, { repeat: 3 }].each do |data|
+        Notifications::Service.publish(channel:, setting:, text: "ประกาศด่วน", event: "broadcast", data:)
+      end
+    end
+
+    assert_equal [
+      [channel.target, { "text" => "ประกาศด่วน", "lang" => "th", "speed" => 125 }],
+      [channel.target, { "text" => "ประกาศด่วน", "lang" => "th", "repeat" => 3 }]
+    ], payloads
+  end
+
   test "an MQTTS address enables TLS with either an inline port or the port field" do
     setting = NotificationSetting.new(pa_mqtt_host: "mqtts://pa.example.test", pa_mqtt_port: "58883", pa_mqtt_tls: false)
     assert setting.valid?

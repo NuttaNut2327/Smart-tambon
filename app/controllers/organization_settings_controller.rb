@@ -139,6 +139,7 @@ class OrganizationSettingsController < ApplicationController
 
   def render_pa_channels(status: :ok, channel: nil)
     @pa_channels = pa_channel_scope.asc(:name).to_a
+    @pa_clips = BroadcastIntro.for_organization(current_user.organization_key).in_library.asc(:name).to_a
     @pa_channels.map! { |saved| saved.id == channel.id ? channel : saved } if channel&.persisted?
     @new_pa_channel = channel&.new_record? ? channel : NotificationChannel.new(kind: "pa_mqtt")
     render :pa_channels, status:

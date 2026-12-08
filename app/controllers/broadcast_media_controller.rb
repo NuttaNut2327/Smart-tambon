@@ -8,7 +8,11 @@ class BroadcastMediaController < ApplicationController
     return head :not_found unless record
 
     object = IncidentPhotoUploadService.download(record)
-    expires_in 1.hour, public: true
+    if record["no_store"]
+      no_store
+    else
+      expires_in 1.hour, public: true
+    end
     send_data object.body.read, type: record["content_type"], disposition: "inline", filename: record["filename"].presence || "broadcast"
   rescue IncidentPhotoUploadService::ObjectNotFound, Aws::S3::Errors::ServiceError
     head :not_found

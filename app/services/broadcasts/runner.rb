@@ -26,6 +26,7 @@ module Broadcasts
                         status: "queued", trigger:, slot_key:, pending_tasks: tasks, auto_publish: program.auto_publish?,
                         publish_to_public_web: program.publish_to_public_web?,
                         channel_ids: program.channel_ids, delivery_modes: program.delivery_modes, internal_alert_level: program.internal_alert_level,
+                        pa_intro_id: program.pa_intro_id, pa_outro_id: program.pa_outro_id,
                         internal_alert_hours: program.internal_alert_hours, created_by: user&.username || "ระบบ")
     end
 

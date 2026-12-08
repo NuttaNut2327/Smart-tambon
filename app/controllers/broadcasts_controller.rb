@@ -11,17 +11,27 @@ class BroadcastsController < ApplicationController
     @programs = system_admin? ? BroadcastProgram.all.to_a : BroadcastProgram.for_organization(current_user.organization_key).order_by(name: :asc).to_a
   end
 
-  def show
-    @channels = NotificationChannel.for_organization(@broadcast.organization_key).order_by(kind: :asc, name: :asc).to_a
-  end
+  def show = load_delivery_options
 
   def update
-    @broadcast.assign_attributes(params.require(:broadcast).permit(:title, :script, :internal_alert_level, :internal_alert_hours, :publish_to_public_web, channel_ids: [], delivery_modes: []).merge(updated_by: current_user.username))
+    fields = params.require(:broadcast)
+    permitted = %i[title script internal_alert_level internal_alert_hours publish_to_public_web]
+    permitted.concat(BroadcastDelivery::PA_AUDIO_FIELDS.keys, Broadcast::PA_SPEECH_FIELDS.keys) if current_user.subdistrict_admin?
+    attributes = fields.permit(*permitted, channel_ids: [], delivery_modes: [])
+    Broadcast::PA_SPEECH_FIELDS.each_key { |field| attributes[field] = nil if attributes[field] == "" }
+    if fields.key?(:destination_ids)
+      ids = fields.permit(destination_ids: []).fetch(:destination_ids, []).compact_blank
+      attributes = attributes.merge(@broadcast.delivery_attributes_for(ids, notify_staff: fields[:notify_staff] == "1"))
+    end
+    @broadcast.assign_attributes(attributes.merge(updated_by: current_user.username))
     @broadcast.bullets_text = params.dig(:broadcast, :bullets_text) if params.dig(:broadcast).key?(:bullets_text)
-    @broadcast.save!
+    unless @broadcast.save
+      load_delivery_options
+      return render :show, status: :unprocessable_entity
+    end
     if params[:publish_after_save] == "1"
       return redirect_to(broadcast_path(@broadcast), alert: "เฉพาะผู้ดูแลประจำ อบต. เท่านั้นที่เผยแพร่ข่าวได้") unless current_user.subdistrict_admin?
-      return redirect_to(broadcast_path(@broadcast), alert: "เลือกรูปแบบการแจ้งเตือนและช่องทางอย่างน้อย 1 ช่องทางก่อน") unless @broadcast.delivery_targets?
+      return redirect_to(broadcast_path(@broadcast), alert: "เลือกปลายทางอย่างน้อย 1 แห่งก่อนเผยแพร่") unless @broadcast.delivery_targets?
 
       return queue("publish", "บันทึกและกำลังเผยแพร่ข่าว…")
     end
@@ -38,7 +48,7 @@ class BroadcastsController < ApplicationController
   def synthesize = queue("synthesize", "กำลังสร้างเสียงอ่านข่าว…")
 
   def publish
-    return redirect_to(broadcast_path(@broadcast), alert: "เลือกรูปแบบการแจ้งเตือนและช่องทางอย่างน้อย 1 ช่องทางก่อน") unless @broadcast.delivery_targets?
+    return redirect_to(broadcast_path(@broadcast), alert: "เลือกปลายทางอย่างน้อย 1 แห่งก่อนเผยแพร่") unless @broadcast.delivery_targets?
 
     queue("publish", "กำลังเผยแพร่ข่าว…")
   end
@@ -72,6 +82,16 @@ class BroadcastsController < ApplicationController
   end
 
   private
+
+  def load_delivery_options
+    @channels = NotificationChannel.for_organization(@broadcast.organization_key).order_by(kind: :asc, name: :asc).to_a
+    clips = BroadcastIntro.for_organization(@broadcast.organization_key).in_library
+    unless current_user.subdistrict_admin?
+      selected_ids = BroadcastDelivery::PA_AUDIO_FIELDS.keys.filter_map { |field_name| @broadcast[field_name].presence }
+      clips = clips.where(:_id.in => selected_ids)
+    end
+    @pa_clips = clips.asc(:name).to_a
+  end
 
   def set_broadcast
     scope = system_admin? ? Broadcast.all : Broadcast.for_organization(current_user.organization_key)

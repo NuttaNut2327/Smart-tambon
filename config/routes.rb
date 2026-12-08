@@ -169,6 +169,7 @@ Rails.application.routes.draw do
   resources :broadcast_programs, except: :show do
     post :run, on: :member
   end
+  resources :broadcast_intros, only: %i[index create show destroy]
   resources :broadcasts, only: %i[index show update destroy] do
     member do
       post :regenerate

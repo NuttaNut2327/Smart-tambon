@@ -8,6 +8,41 @@
     dialog.querySelector("[data-close-pa-create]").addEventListener("click", () => dialog.close());
     if (dialog.hasAttribute("data-reopen-pa-create")) dialog.showModal();
 
+    const audioDialog = document.getElementById("pa-audio-upload-dialog");
+    if (audioDialog) {
+      const openAudio = document.querySelector("[data-open-pa-audio]");
+      openAudio.addEventListener("click", () => audioDialog.showModal());
+      audioDialog.querySelector("[data-close-pa-audio]").addEventListener("click", () => audioDialog.close());
+      audioDialog.addEventListener("close", () => openAudio.focus());
+      if (audioDialog.hasAttribute("data-reopen-pa-audio")) audioDialog.showModal();
+    }
+
+    const deleteDialog = document.getElementById("pa-audio-delete-dialog");
+    if (deleteDialog?.showModal) {
+      const clipName = deleteDialog.querySelector("[data-pa-clip-delete-name]");
+      const confirmDelete = deleteDialog.querySelector("[data-confirm-pa-clip-delete]");
+      let trigger;
+
+      document.querySelectorAll("[data-pa-clip-delete]").forEach(button => {
+        button.addEventListener("click", () => {
+          trigger = button;
+          clipName.textContent = button.dataset.paClipDelete;
+          confirmDelete.disabled = false;
+          deleteDialog.showModal();
+        });
+      });
+      deleteDialog.querySelector("[data-cancel-pa-clip-delete]").addEventListener("click", () => deleteDialog.close());
+      deleteDialog.addEventListener("close", () => {
+        trigger?.focus();
+        trigger = null;
+      });
+      confirmDelete.addEventListener("click", () => {
+        if (!trigger || confirmDelete.disabled) return;
+        confirmDelete.disabled = true;
+        trigger.form.requestSubmit();
+      });
+    }
+
     card.querySelectorAll("[data-pa-edit]").forEach((button) => {
       const panel = document.getElementById(button.getAttribute("aria-controls"));
       button.addEventListener("click", () => {
