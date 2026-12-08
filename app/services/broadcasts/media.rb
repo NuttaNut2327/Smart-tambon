@@ -1,8 +1,8 @@
 require "aws-sdk-s3"
 
 module Broadcasts
-  # Audio and image files for broadcasts live in MinIO. Devices on the PA system and Meta's servers fetch them through
-  # signed, expiring public links (/broadcast_media/:token) because they cannot log in.
+  # Broadcast media lives in MinIO. Webhooks and services such as Meta can fetch it through
+  # signed, expiring public links (/broadcast_media/:token).
   module Media
     LINK_TTL = 7.days
 

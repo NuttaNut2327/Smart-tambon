@@ -10,7 +10,13 @@
           <label>แสดงนาน (ชั่วโมง)<%= number_field_tag "#{scope}[internal_alert_hours]", record.internal_alert_hours, min: 1, max: 168, id: "#{scope}_internal_alert_hours" %><small>เจ้าหน้าที่ทุกคนของ อบต. ต้องกด "รับทราบ" — หลังหมดเวลาจะไม่แสดงอีก</small></label>
         <% else %>
           <% mode_channels = channels.select { |channel| config[:kinds].include?(channel.kind) } %>
-          <% if mode_channels.empty? %><small>ยังไม่มีช่องทาง<%= mode == "pa" ? "เสียงตามสาย (MQTT)" : "" %> — <%= current_user.subdistrict_admin? ? link_to("เพิ่มที่ ตั้งค่า › ช่องทางแจ้งเตือน", notification_channels_path) : "ผู้ดูแลประจำ อบต. เพิ่มได้ที่ ตั้งค่า › ช่องทางแจ้งเตือน" %></small><% end %>
+          <% if mode == "pa" && mode_channels.none?(&:enabled?) %>
+            <small>ยังไม่มีช่องเสียงตามสายที่เปิดใช้งาน
+              <% if current_user.subdistrict_admin? %> · <%= link_to "ไปตั้งค่าช่องเสียงตามสาย", pa_channels_organization_settings_path %><% end %>
+            </small>
+          <% elsif mode_channels.empty? %>
+            <small>ยังไม่มีช่องทาง · <%= current_user.subdistrict_admin? ? link_to("เพิ่มที่ ตั้งค่า › ช่องทางแจ้งเตือน", notification_channels_path) : "ผู้ดูแลประจำ อบต. เพิ่มได้ที่ ตั้งค่า › ช่องทางแจ้งเตือน" %></small>
+          <% end %>
           <% mode_channels.each do |channel| %>
             <label class="settings-check"><%= check_box_tag "#{scope}[channel_ids][]", channel.id, record.channel_ids.include?(channel.id), id: "#{scope}_channel_#{channel.id}", disabled: !channel.enabled? %> <span class="material-symbols-outlined"><%= channel.kind_icon %></span><%= channel.name %> <small>(<%= channel.kind_label %><%= ", ปิดอยู่" unless channel.enabled? %>)</small></label>
           <% end %>

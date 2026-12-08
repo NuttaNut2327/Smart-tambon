@@ -6,7 +6,7 @@ module BroadcastDelivery
   extend ActiveSupport::Concern
 
   MODES = {
-    "pa" => { label: "ส่งออกระบบเสียงตามสาย", icon: "campaign", hint: "สร้างไฟล์เสียงแล้วส่งไปอุปกรณ์เสียงตามสายผ่าน MQTT", kinds: %w[pa_mqtt] },
+    "pa" => { label: "ส่งออกระบบเสียงตามสาย", icon: "campaign", hint: "ส่งบทอ่านข่าวผ่าน MQTT ให้อุปกรณ์ปลายทางแปลงเป็นเสียง", kinds: %w[pa_mqtt] },
     "notification" => { label: "ระบบแจ้งเตือน LINE OA", icon: "notifications_active", hint: "ส่งข้อความไปกลุ่ม LINE ที่เลือก",
                         kinds: %w[line telegram signal webhook facebook instagram] },
     "internal" => { label: "แจ้งเตือนภายในระบบ (Internal Alert)", icon: "notification_important", hint: "แสดง popup ให้เจ้าหน้าที่ของ อบต. ที่กำลังใช้งานระบบเห็นทันที และคนที่เข้าระบบภายหลังจนกว่าจะหมดเวลา",

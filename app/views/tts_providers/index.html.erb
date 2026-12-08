@@ -11,7 +11,7 @@
       <% end %>
     </div>
     <% if @providers.empty? %>
-      <div class="cctv-empty"><span class="material-symbols-outlined">record_voice_over</span><b>ยังไม่มีผู้ให้บริการเสียง</b><small>เพิ่มอย่างน้อย 1 รายการเพื่อสร้างเสียงอ่านข่าวและส่งไปเสียงตามสาย</small></div>
+      <div class="cctv-empty"><span class="material-symbols-outlined">record_voice_over</span><b>ยังไม่มีผู้ให้บริการเสียง</b><small>เพิ่มผู้ให้บริการเพื่อสร้างไฟล์เสียงอ่านข่าวในระบบ</small></div>
     <% else %>
       <ul class="ai-provider-list">
         <% @providers.each do |provider| %>

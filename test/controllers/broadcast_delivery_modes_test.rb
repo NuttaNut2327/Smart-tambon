@@ -81,4 +81,39 @@ class BroadcastDeliveryModesTest < ActionDispatch::IntegrationTest
     assert broadcast.publish_to_public_web?
     assert_includes broadcast.pending_tasks, "publish"
   end
+
+  test "saving and publishing or republishing to PA queues publish without synthesis" do
+    pa = NotificationChannel.create!(organization_key: @admin.organization_key, name: "หอกระจายข่าว", kind: "pa_mqtt", target: "smarttambon/990401/1")
+    sign_in @admin
+
+    { "draft" => "บันทึกและเผยแพร่", "published" => "บันทึกและเผยแพร่อีกครั้ง" }.each do |status, label|
+      broadcast = Broadcast.create!(organization_key: @admin.organization_key, title: "ข่าวชุมชน", script: "บทอ่านเดิม", status:)
+      get broadcast_path(broadcast)
+      assert_select "button[name=publish_after_save]", text: /#{label}\z/
+
+      patch broadcast_path(broadcast), params: {
+        publish_after_save: "1",
+        broadcast: { title: "ข่าวชุมชน", script: "บทอ่านล่าสุด", delivery_modes: ["pa"], channel_ids: [pa.id.to_s] }
+      }
+
+      assert_redirected_to broadcast_path(broadcast)
+      assert_equal ["publish"], broadcast.reload.pending_tasks
+      assert_equal "บทอ่านล่าสุด", broadcast.spoken_text
+      assert_equal [pa], broadcast.channels
+      assert_nil broadcast.audio
+    end
+  end
+
+  test "direct publishing to PA queues publish without synthesis" do
+    pa = NotificationChannel.create!(organization_key: @admin.organization_key, name: "หอกระจายข่าว", kind: "pa_mqtt", target: "smarttambon/990401/1")
+    broadcast = Broadcast.create!(organization_key: @admin.organization_key, title: "ข่าวชุมชน", script: "บทอ่านข่าว",
+      status: "draft", delivery_modes: ["pa"], channel_ids: [pa.id])
+    sign_in @admin
+
+    post publish_broadcast_path(broadcast)
+
+    assert_redirected_to broadcast_path(broadcast)
+    assert_equal ["publish"], broadcast.reload.pending_tasks
+    assert_nil broadcast.audio
+  end
 end

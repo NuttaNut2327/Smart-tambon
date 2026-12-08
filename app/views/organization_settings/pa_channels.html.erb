@@ -1,0 +1,68 @@
+<%= render layout: "settings/frame", locals: { title: "ตั้งค่าเสียงตามสาย", kicker: "สำหรับผู้ดูแลประจำ อบต.", description: "จัดการจุดกระจายเสียงที่เลือกใช้ได้ในหน้าข่าวประชาสัมพันธ์", active: :pa_channels } do %>
+  <section class="settings-card" id="settings-pa-channels">
+    <header>
+      <span class="material-symbols-outlined">campaign</span>
+      <div><h2>จุดกระจายเสียงของตำบล</h2><p>หนึ่งช่องต่อ Raspberry Pi หนึ่งเครื่อง</p></div>
+      <button type="button" class="button-link primary settings-pa-add" data-open-pa-create aria-haspopup="dialog" aria-controls="pa-create-dialog">
+        <span class="material-symbols-outlined" aria-hidden="true">add</span>เพิ่มช่องเสียงตามสาย
+      </button>
+    </header>
+
+    <% if @pa_channels.any? %>
+      <div class="settings-pa-channel-list">
+        <% @pa_channels.each do |channel| %>
+          <% panel_id = dom_id(channel, :edit_pa) %>
+          <article class="settings-pa-channel" data-pa-channel>
+            <div class="settings-pa-row">
+              <b><%= channel.name %></b>
+              <div class="settings-pa-controls">
+                <label class="settings-pa-switch">
+                  <%= check_box_tag "pa_channel_enabled_#{channel.id}", "1", channel.enabled?, role: "switch",
+                    aria: { label: "เปิดใช้งาน #{channel.name}" }, data: { pa_toggle_url: pa_channel_organization_settings_path(channel) } %>
+                  <span class="settings-pa-track" aria-hidden="true"></span>
+                  <span data-pa-status aria-hidden="true"><%= channel.enabled? ? "เปิดใช้งาน" : "ปิดใช้งาน" %></span>
+                </label>
+                <button type="button" class="button-link settings-pa-edit" aria-expanded="<%= channel.errors.any? %>" aria-controls="<%= panel_id %>" data-pa-edit>
+                  แก้ไข <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+                </button>
+              </div>
+            </div>
+            <p class="settings-pa-toggle-error" role="alert" data-pa-toggle-error hidden></p>
+            <div id="<%= panel_id %>" class="settings-pa-edit-panel" <%= "hidden" unless channel.errors.any? %>>
+              <%= render "pa_channel_fields", channel: channel %>
+            </div>
+          </article>
+        <% end %>
+      </div>
+    <% else %>
+      <p class="settings-pa-empty">ยังไม่มีจุดกระจายเสียง</p>
+    <% end %>
+
+    <dialog id="pa-create-dialog" class="settings-confirm-dialog settings-pa-create-dialog" aria-labelledby="pa-create-title" <%= "data-reopen-pa-create" if @new_pa_channel.errors.any? %>>
+      <div class="settings-confirm-dialog-heading">
+        <span class="material-symbols-outlined" aria-hidden="true">campaign</span>
+        <div><h2 id="pa-create-title">เพิ่มช่องเสียงตามสาย</h2></div>
+      </div>
+      <%= form_with model: @new_pa_channel, url: create_pa_channel_organization_settings_path, namespace: :pa_create do |form| %>
+        <div class="settings-confirm-dialog-body settings-grid">
+          <% if @new_pa_channel.errors.any? %>
+            <div class="form-errors span-2" role="alert"><% @new_pa_channel.errors.full_messages.each do |message| %><p><%= message %></p><% end %></div>
+          <% end %>
+          <label class="span-2">ช่องกระจายเสียง
+            <%= form.text_field :name, required: true, autofocus: true, placeholder: "เช่น หอกระจายข่าวหมู่ 1" %>
+            <% if @pa_subdistrict_code.present? %>
+              <small>ระบบจะสร้าง <code>smarttambon/<%= @pa_subdistrict_code %>/เลขช่อง</code> เมื่อเพิ่มช่อง</small>
+            <% else %>
+              <small>ยังไม่พบรหัสตำบล กรุณาตรวจการตั้งค่าพื้นที่ดูแลก่อนเพิ่มช่อง</small>
+            <% end %>
+          </label>
+        </div>
+        <div class="settings-confirm-dialog-actions">
+          <button type="button" class="button-link" data-close-pa-create>ยกเลิก</button>
+          <%= form.button "เพิ่ม", type: "submit", class: "button-link primary", disabled: @pa_subdistrict_code.blank? %>
+        </div>
+      <% end %>
+    </dialog>
+  </section>
+<% end %>
+<%= javascript_include_tag "pa_channels", defer: true, "data-turbo-track": "reload" %>

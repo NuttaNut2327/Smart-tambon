@@ -1,6 +1,6 @@
 module Broadcasts
   # Sends a broadcast through its delivery modes: text (+ image) to Facebook/Instagram/LINE/Telegram/Signal/webhooks,
-  # the voice file to the PA system over MQTT and an in-app alert for the อบต.'s signed-in staff. Each target succeeds
+  # the spoken text to the PA system over MQTT and an in-app alert for the อบต.'s signed-in staff. Each target succeeds
   # or fails on its own; results go to the delivery log.
   class Publisher
     InternalTarget = Struct.new(:id, :name, :kind)
@@ -15,7 +15,6 @@ module Broadcasts
       channels = @broadcast.channels.select(&:enabled?)
       internal = @broadcast.delivers?("internal")
       raise "ยังไม่ได้เลือกรูปแบบหรือช่องทางเผยแพร่" if channels.empty? && !internal && !@broadcast.publish_to_public_web?
-      raise "เสียงยังไม่ตรงกับข้อความล่าสุด — สร้างเสียงใหม่ก่อนส่งไปเสียงตามสาย" if channels.any? { |channel| channel.kind == "pa_mqtt" } && !@broadcast.audio_current?
 
       @broadcast.set(status: "publishing", error_message: nil)
       results = channels.map { |channel| deliver(channel) }
@@ -28,11 +27,12 @@ module Broadcasts
     private
 
     def deliver(channel)
+      pa_channel = channel.kind == "pa_mqtt"
       reference = Notifications::Service.publish(
         channel: channel,
-        text: @broadcast.post_text,
+        text: pa_channel ? @broadcast.spoken_text : @broadcast.post_text,
         event: "broadcast",
-        data: payload_for(channel)
+        data: pa_channel ? {} : payload_for(channel)
       )
       channel.set(last_sent_at: Time.current, last_error: nil)
       @broadcast.log_delivery!(channel, status: "sent", reference: reference.to_s.presence)
@@ -63,7 +63,7 @@ module Broadcasts
 
     def payload_for(channel)
       data = { broadcast_id: @broadcast.id.to_s, title: @broadcast.title, bullets: @broadcast.bullets, image_url: Media.public_url(@broadcast, :image) }
-      if channel.kind == "pa_mqtt" || channel.kind == "webhook"
+      if channel.kind == "webhook"
         audio = @broadcast.audio
         data.merge!(audio_url: Media.public_url(@broadcast, :audio), audio_content_type: audio&.dig("content_type"),
                     audio_bytes: audio&.dig("byte_size"), audio_sha256: audio&.dig("sha256"), script: @broadcast.script,

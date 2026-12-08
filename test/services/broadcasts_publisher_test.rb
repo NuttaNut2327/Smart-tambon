@@ -1,4 +1,5 @@
 require "test_helper"
+require "minitest/mock"
 
 class BroadcastsPublisherTest < ActiveSupport::TestCase
   ORG = "subdistrict:test-publisher".freeze
@@ -28,6 +29,35 @@ class BroadcastsPublisherTest < ActiveSupport::TestCase
   test "only channels of the active modes are used" do
     record = broadcast(channel_ids: [@pa.id, @line.id], delivery_modes: %w[notification])
     assert_equal [@line.id], record.channels.map(&:id)
+  end
+
+  test "PA sends the spoken news text without a synthesized audio file" do
+    record = broadcast(channel_ids: [@pa.id], delivery_modes: %w[pa])
+    assert_nil record.audio
+
+    publish = lambda do |channel:, text:, event:, data:|
+      assert_equal @pa, channel
+      assert_equal "ขอให้เตรียมรับมือ", text
+      assert_equal "broadcast", event
+      assert_empty data
+      channel.target
+    end
+
+    Notifications::Service.stub(:publish, publish) { Broadcasts::Publisher.call(record) }
+
+    assert_equal "published", record.reload.status
+    assert_equal [["pa_mqtt", "sent"]], record.deliveries.map { |entry| [entry["kind"], entry["status"]] }
+  end
+
+  test "PA uses the news bullet points when there is no spoken script" do
+    record = broadcast(channel_ids: [@pa.id], delivery_modes: %w[pa], script: nil)
+    publish = lambda do |text:, **|
+      assert_equal "ฝนหนักพรุ่งนี้", text
+      @pa.target
+    end
+
+    Notifications::Service.stub(:publish, publish) { Broadcasts::Publisher.call(record) }
+    assert_equal "sent", record.reload.deliveries.last["status"]
   end
 
   test "internal alert creates an announcement for the organisation's staff only" do

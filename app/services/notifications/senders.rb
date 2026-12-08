@@ -240,21 +240,21 @@ module Notifications
       end
     end
 
-    # Village PA system: publish the broadcast to an MQTT topic; the speaker controller downloads audio_url and plays it.
+    # Village PA system: the speaker controller turns the published Thai text into speech.
     class PaMqtt < Base
-      def deliver(text, tag: nil, data: {})
-        url = ENV["MQTT_URL"].presence
-        raise DeliveryError, "ยังไม่ได้ตั้งค่า MQTT_URL ของระบบ" unless url
+      def deliver(text, **)
+        raise DeliveryError, "ยังไม่มีข้อความสำหรับส่งเสียงตามสาย" if text.blank?
 
-        payload = { type: data[:audio_url] || data["audio_url"] ? "broadcast.audio" : "broadcast.text", event: tag, text:, sent_at: Time.current.iso8601 }.merge(data.to_h.symbolize_keys)
-        client = MQTT::Client.new(url)
-        client.client_id = "smart-tambon-pa-#{SecureRandom.hex(4)}"
+        payload = { text:, lang: "th" }
+        client = PaMqttConnection.build(@setting.pa_mqtt_connection)
         client.connect do |connection|
           # QoS 1 + retained so a speaker that reconnects still receives the latest broadcast.
           connection.publish(@channel.target, payload.to_json, true, 1)
         end
         @channel.target
-      rescue MQTT::Exception, SystemCallError, SocketError, Timeout::Error => error
+      rescue PaMqttConnection::Error => error
+        raise DeliveryError, error.message
+      rescue MQTT::Exception, SystemCallError, SocketError, Timeout::Error, OpenSSL::SSL::SSLError => error
         raise DeliveryError, "ส่งไปยัง MQTT ไม่สำเร็จ: #{error.message.truncate(120)}"
       end
     end

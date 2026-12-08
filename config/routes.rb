@@ -126,6 +126,7 @@ Rails.application.routes.draw do
   end
   resource :notification_settings, only: %i[show update] do
     post :test_line
+    post :test_mqtt
   end
   resources :notification_channels, except: :show do
     post :test, on: :member
@@ -155,6 +156,9 @@ Rails.application.routes.draw do
   end
   resource :organization_settings, only: %i[show update] do
     get :public_reporting
+    get :pa_channels
+    post "pa_channels", action: :create_pa_channel, as: :create_pa_channel
+    patch "pa_channels/:id", action: :update_pa_channel, as: :pa_channel
     post :regenerate_public_link
     post :test_citizen_line
     get :public_report_qr
