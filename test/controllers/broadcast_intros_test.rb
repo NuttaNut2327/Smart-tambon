@@ -152,12 +152,15 @@ class BroadcastIntrosTest < ActionDispatch::IntegrationTest
     get pa_channels_organization_settings_path
     assert_select "#settings-pa-audio-library form[action='#{broadcast_intro_path(clip)}']" do
       assert_select "input[name=_method][value=delete]"
-      assert_select "button[type=button][data-pa-clip-delete][aria-controls=pa-audio-delete-dialog]", text: "ลบ"
+      assert_select "button[type=button][data-pa-delete][aria-controls=pa-audio-delete-dialog]" do
+        assert_select ".material-symbols-outlined[aria-hidden=true]", text: "delete"
+        assert_select "span + span", text: "ลบ"
+      end
     end
     assert_select "dialog#pa-audio-delete-dialog:not([open])" do
-      assert_select "[data-pa-clip-delete-name]"
-      assert_select "button[data-cancel-pa-clip-delete][autofocus]", text: "ยกเลิก"
-      assert_select "button[data-confirm-pa-clip-delete]", text: "ยืนยันการลบ"
+      assert_select "[data-pa-delete-name]"
+      assert_select "button[data-cancel-pa-delete][autofocus]", text: "ยกเลิก"
+      assert_select "button[data-confirm-pa-delete]", text: "ยืนยันการลบ"
     end
     delete broadcast_intro_path(clip)
     assert_redirected_to pa_channels_organization_settings_path(anchor: "settings-pa-audio-library")

@@ -5,7 +5,7 @@ class OrganizationSettingsController < ApplicationController
   skip_before_action :authenticate_user!, only: :logo
   skip_before_action :require_access_configuration!, only: :logo
   before_action :require_organization_admin!, except: :logo
-  before_action :set_setting, except: %i[logo pa_channels create_pa_channel update_pa_channel]
+  before_action :set_setting, except: %i[logo pa_channels create_pa_channel update_pa_channel destroy_pa_channel]
   before_action :set_pa_subdistrict_code, only: %i[pa_channels create_pa_channel update_pa_channel]
 
   def show; end
@@ -35,6 +35,15 @@ class OrganizationSettingsController < ApplicationController
 
     channel.assign_attributes(pa_channel_params)
     save_pa_channel(channel)
+  end
+
+  def destroy_pa_channel
+    channel = pa_channel_scope.where(id: params[:id]).first
+    return head :not_found unless channel
+
+    PaChannelSequence.preserve_topic_number(channel.target)
+    channel.destroy
+    redirect_to pa_channels_organization_settings_path, notice: "ลบช่องเสียงตามสาย #{channel.name} แล้ว", status: :see_other
   end
 
   def update

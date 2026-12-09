@@ -159,6 +159,7 @@ Rails.application.routes.draw do
     get :pa_channels
     post "pa_channels", action: :create_pa_channel, as: :create_pa_channel
     patch "pa_channels/:id", action: :update_pa_channel, as: :pa_channel
+    delete "pa_channels/:id", action: :destroy_pa_channel, as: :destroy_pa_channel
     post :regenerate_public_link
     post :test_citizen_line
     get :public_report_qr

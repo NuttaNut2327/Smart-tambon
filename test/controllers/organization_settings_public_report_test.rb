@@ -324,7 +324,11 @@ class OrganizationSettingsPublicReportTest < ActionDispatch::IntegrationTest
     assert_select "#settings-pa-channels article.settings-pa-channel" do
       assert_select ".settings-pa-row > b", text: channel.name
       assert_select ".settings-pa-row input[role=switch][checked][data-pa-toggle-url='#{pa_channel_organization_settings_path(channel)}']"
-      assert_select ".settings-pa-edit-panel[hidden] form[action='#{pa_channel_organization_settings_path(channel)}']" do
+      panel_id = ActionView::RecordIdentifier.dom_id(channel, :edit_pa)
+      assert_select "button[data-pa-edit][aria-expanded=false][aria-controls='#{panel_id}']", text: "expand_more" do |buttons|
+        assert_equal "รายละเอียดจุดกระจายเสียง #{channel.name}", buttons.first["aria-label"]
+      end
+      assert_select "##{panel_id}.settings-pa-edit-panel[hidden] form[action='#{pa_channel_organization_settings_path(channel)}']" do
         assert_select "input[readonly][value='#{channel.target}']"
         assert_select "input[name='notification_channel[target]']", count: 0
         assert_select "input[name='notification_channel[enabled]']", count: 0
@@ -385,6 +389,50 @@ class OrganizationSettingsPublicReportTest < ActionDispatch::IntegrationTest
     assert_select "[data-pa-edit][aria-expanded=true]"
     assert_select ".settings-pa-edit-panel:not([hidden]) .form-errors[role=alert]", text: /Topic สถานะใช้ได้เฉพาะ/
     assert_nil channel.reload.pa_status_topic
+  end
+
+  test "a PA channel can be deleted after confirmation without reusing its topic number" do
+    sign_in @admin
+    channel = NotificationChannel.create!(organization_key: @admin.organization_key, name: "หอแจ้งเตือนภัย",
+      kind: "pa_mqtt", target: "smarttambon/#{@subdistrict.code}/5")
+    destination = pa_channels_organization_settings_path
+    delete_path = destroy_pa_channel_organization_settings_path(channel)
+    form_id = ActionView::RecordIdentifier.dom_id(channel, :delete_pa)
+
+    get destination
+    assert_select ".settings-pa-controls > button[type=button][form='#{form_id}'][data-pa-delete][aria-controls=pa-channel-delete-dialog] + .settings-pa-switch"
+    assert_select ".settings-pa-controls > .settings-pa-switch + button[data-pa-edit]"
+    assert_select "form##{form_id}[action='#{delete_path}'][hidden] > input[name=_method][value=delete]"
+    assert_select "dialog#pa-channel-delete-dialog:not([open])[data-pa-delete-dialog]" do
+      assert_select "[data-pa-delete-name]"
+      assert_select "button[data-cancel-pa-delete][autofocus]", text: "ยกเลิก"
+      assert_select "button[data-confirm-pa-delete]", text: "ยืนยันการลบ"
+    end
+
+    delete delete_path
+    assert_response :see_other
+    assert_redirected_to destination
+    refute NotificationChannel.where(id: channel.id).exists?
+    follow_redirect!
+    assert_select "#settings-pa-channels .settings-pa-empty", text: "ยังไม่มีจุดกระจายเสียง"
+
+    post create_pa_channel_organization_settings_path, params: { notification_channel: { name: "ช่องใหม่" } }
+    assert_redirected_to destination
+    assert_equal "smarttambon/#{@subdistrict.code}/6", NotificationChannel.for_organization(@admin.organization_key).find_by(name: "ช่องใหม่").target
+  end
+
+  test "PA deletion only finds PA channels in the signed-in organization" do
+    sign_in @admin
+    foreign = NotificationChannel.create!(organization_key: "pa-channel-other-test", name: "ช่องของตำบลอื่น",
+      kind: "pa_mqtt", target: "smarttambon/#{@subdistrict.code}/5")
+    line = NotificationChannel.create!(organization_key: @admin.organization_key, name: "กลุ่ม LINE",
+      kind: "line", target: "C#{'1' * 32}")
+
+    [foreign, line].each do |channel|
+      delete destroy_pa_channel_organization_settings_path(channel)
+      assert_response :not_found
+      assert NotificationChannel.where(id: channel.id).exists?
+    end
   end
 
   test "LIFF bootstrap initializes the organization app and permanent URL uses a secondary path" do

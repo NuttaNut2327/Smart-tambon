@@ -4,6 +4,21 @@ class PaChannelSequence
   field :_id, type: String
   field :last_number, type: Integer
 
+  def self.preserve_topic_number(topic)
+    match = /\Asmarttambon\/([0-9]{6,})\/([1-9][0-9]*)\z/.match(topic.to_s)
+    return unless match
+
+    # An existing device can still be subscribed to the topic after the channel is removed.
+    subdistrict_code, number = match.captures
+    sequence = collection.find(_id: subdistrict_code)
+    update = { "$max" => { last_number: number.to_i } }
+    sequence.update_one(update, upsert: true)
+  rescue Mongo::Error::OperationFailure => error
+    raise unless error.code == 11000
+
+    sequence.update_one(update)
+  end
+
   def self.next_topic(subdistrict_code)
     prefix = "smarttambon/#{subdistrict_code}/"
     numbered_topic = /\A#{Regexp.escape(prefix)}([1-9][0-9]*)\z/

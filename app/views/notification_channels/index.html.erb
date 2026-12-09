@@ -1,11 +1,17 @@
 <%= stylesheet_link_tag "notifications", "data-turbo-track": "reload" %>
 <%= render layout: "settings/frame", locals: { title: "ช่องทางการแจ้งเตือนเจ้าหน้าที่", kicker: "ตั้งค่าระบบ", description: "กำหนดกลุ่มเจ้าหน้าที่ที่ระบบจะส่งข้อความแจ้งเตือนเมื่อมีเหตุหรือรายการใหม่เข้ามา ไม่ใช่ช่องทางที่ประชาชนใช้แจ้งเหตุ", active: :notification_channels } do %>
   <section class="settings-card">
-    <header><span class="material-symbols-outlined">group</span><div><h2>ช่องทางของ อบต.</h2><p>เพิ่มได้หลายกลุ่ม แต่ละช่องทางเลือกได้ว่าจะรับแจ้งเตือนประเภทใด · ข้อความใช้ <%= link_to "เทมเพลตข้อความ", notification_templates_path %> ตามแท็ก</p></div></header>
-    <div class="settings-actions notify-add">
+    <header class="notify-channel-header">
+      <span class="material-symbols-outlined" aria-hidden="true">group</span>
+      <div>
+        <h2>ช่องทางของ อบต.</h2>
+        <p>เพิ่มได้หลายกลุ่ม แต่ละช่องทางเลือกได้ว่าจะรับแจ้งเตือนประเภทใด · ข้อความใช้ <%= link_to "เทมเพลตข้อความ", notification_templates_path %> ตามแท็ก</p>
+      </div>
       <% info = NotificationChannel::KINDS.fetch("line") %>
-      <%= link_to new_notification_channel_path, class: "button-link primary" do %><span class="material-symbols-outlined"><%= info[:icon] %></span>เพิ่ม <%= info[:label] %><% end %>
-    </div>
+      <%= link_to new_notification_channel_path, class: "button-link primary" do %>
+        <span class="material-symbols-outlined" aria-hidden="true"><%= info[:icon] %></span>เพิ่ม <%= info[:label] %>
+      <% end %>
+    </header>
     <% unless @setting.line_ready? %><p class="notify-warning"><span class="material-symbols-outlined">info</span>ผู้ดูแลระบบยังไม่ได้ตั้งค่า LINE OA ส่วนกลาง — ช่องทาง LINE จะส่งไม่ได้จนกว่าจะตั้งค่า</p><% end %>
     <% if @channels.empty? %>
       <div class="cctv-empty"><span class="material-symbols-outlined">notifications_off</span><b>ยังไม่มีช่องทางแจ้งเตือน</b><small>เพิ่มกลุ่ม LINE ของเจ้าหน้าที่ เพื่อรับแจ้งเตือนทันทีเมื่อประชาชนแจ้งเหตุ</small></div>

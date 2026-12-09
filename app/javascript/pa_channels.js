@@ -17,21 +17,22 @@
       if (audioDialog.hasAttribute("data-reopen-pa-audio")) audioDialog.showModal();
     }
 
-    const deleteDialog = document.getElementById("pa-audio-delete-dialog");
-    if (deleteDialog?.showModal) {
-      const clipName = deleteDialog.querySelector("[data-pa-clip-delete-name]");
-      const confirmDelete = deleteDialog.querySelector("[data-confirm-pa-clip-delete]");
+    document.querySelectorAll("[data-pa-delete-dialog]").forEach(deleteDialog => {
+      if (!deleteDialog.showModal) return;
+
+      const name = deleteDialog.querySelector("[data-pa-delete-name]");
+      const confirmDelete = deleteDialog.querySelector("[data-confirm-pa-delete]");
       let trigger;
 
-      document.querySelectorAll("[data-pa-clip-delete]").forEach(button => {
+      document.querySelectorAll(`[data-pa-delete][aria-controls="${deleteDialog.id}"]`).forEach(button => {
         button.addEventListener("click", () => {
           trigger = button;
-          clipName.textContent = button.dataset.paClipDelete;
+          name.textContent = button.dataset.paDelete;
           confirmDelete.disabled = false;
           deleteDialog.showModal();
         });
       });
-      deleteDialog.querySelector("[data-cancel-pa-clip-delete]").addEventListener("click", () => deleteDialog.close());
+      deleteDialog.querySelector("[data-cancel-pa-delete]").addEventListener("click", () => deleteDialog.close());
       deleteDialog.addEventListener("close", () => {
         trigger?.focus();
         trigger = null;
@@ -41,11 +42,16 @@
         confirmDelete.disabled = true;
         trigger.form.requestSubmit();
       });
-    }
+    });
 
-    card.querySelectorAll("[data-pa-edit]").forEach((button) => {
+    card.querySelectorAll("[data-pa-channel]").forEach((channel) => {
+      const button = channel.querySelector("[data-pa-edit]");
       const panel = document.getElementById(button.getAttribute("aria-controls"));
-      button.addEventListener("click", () => {
+      const switchControl = channel.querySelector(".settings-pa-switch");
+      const deleteButton = channel.querySelector("[data-pa-delete]");
+      channel.addEventListener("click", (event) => {
+        if (panel.contains(event.target) || switchControl.contains(event.target) || deleteButton.contains(event.target)) return;
+
         panel.hidden = !panel.hidden;
         button.setAttribute("aria-expanded", String(!panel.hidden));
       });

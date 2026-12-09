@@ -176,6 +176,7 @@ class NotificationsTest < ActionDispatch::IntegrationTest
   test "each อบต. sees and edits only its own channels; staff cannot manage them" do
     get notification_channels_path
     assert_response :success
+    assert_select "section.settings-card > header.notify-channel-header > a[href='#{new_notification_channel_path}']", text: /เพิ่ม LINE OA \(กลุ่ม\)/
     assert_includes response.body, "กลุ่มเวร"
     assert_not_includes response.body, "กลุ่มตำบลอื่น"
 

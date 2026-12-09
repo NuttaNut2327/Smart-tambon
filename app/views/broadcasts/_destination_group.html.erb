@@ -1,10 +1,15 @@
-<fieldset class="broadcast-destination-group">
+<% searchable = channels.size > 6 %>
+<fieldset class="broadcast-destination-group" <%= "data-destination-filter" if searchable %>>
   <legend><span class="material-symbols-outlined" aria-hidden="true"><%= icon %></span> <%= name %></legend>
   <% if channels.present? %>
-    <div class="broadcast-choice-list">
+    <% if searchable %>
+      <input class="broadcast-destination-search" type="search" aria-label="ค้นหา <%= name %>" placeholder="ค้นหา <%= name %>"
+             autocomplete="off" data-destination-search hidden>
+    <% end %>
+    <div class="broadcast-choice-list" data-destination-list>
       <% channels.each do |channel| %>
         <% selected = selected_ids.include?(channel.id) %>
-        <label class="broadcast-destination-choice">
+        <label class="broadcast-destination-choice" data-destination-name="<%= channel.name %>">
           <%= check_box_tag "#{scope}[destination_ids][]", channel.id, selected, id: "#{scope}_channel_#{channel.id}",
                             disabled: !channel.enabled? && !selected, data: { delivery_choice: channel.enabled? } %>
           <span><%= channel.name %>
@@ -14,6 +19,9 @@
         </label>
       <% end %>
     </div>
+    <% if searchable %>
+      <p class="broadcast-destination-empty" data-destination-no-results role="status" hidden>ไม่พบช่องทางที่ตรงกับคำค้น</p>
+    <% end %>
   <% end %>
   <% if channels.none?(&:enabled?) %>
     <div class="broadcast-destination-empty">

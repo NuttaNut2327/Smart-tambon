@@ -44,6 +44,60 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const destinations = document.querySelector("[data-program-destinations]");
   if (destinations) {
+    const normalizeName = value => value.normalize("NFKC").toLowerCase();
+    destinations.querySelectorAll("[data-destination-filter]").forEach(group => {
+      const search = group.querySelector("[data-destination-search]");
+      const list = group.querySelector("[data-destination-list]");
+      const noResults = group.querySelector("[data-destination-no-results]");
+      const options = Array.from(list.children, row => ({
+        row,
+        checkbox: row.querySelector('input[type="checkbox"]'),
+        name: normalizeName(row.dataset.destinationName)
+      }));
+
+      const updateOptions = () => {
+        const query = normalizeName(search.value.trim());
+        const focused = document.activeElement;
+        const scrollTop = list.scrollTop;
+        const selected = [];
+        const unselected = [];
+        let hasMatch = false;
+
+        options.forEach(({ row, checkbox, name }) => {
+          const matches = name.includes(query);
+          row.hidden = !checkbox.checked && !matches;
+          if (matches) hasMatch = true;
+
+          const rows = checkbox.checked ? selected : unselected;
+          rows.push(row);
+        });
+
+        [...selected, ...unselected].forEach((row, index) => {
+          const next = list.children[index];
+          if (row !== next) list.insertBefore(row, next);
+        });
+
+        noResults.hidden = hasMatch;
+        if (list.contains(focused)) {
+          const target = focused.closest("[hidden]") ? search : focused;
+          if (document.activeElement !== target) target.focus({ preventScroll: true });
+        }
+        list.scrollTop = scrollTop;
+      };
+
+      search.addEventListener("input", () => {
+        updateOptions();
+        list.scrollTop = 0;
+      });
+      search.addEventListener("keydown", event => {
+        if (event.key === "Enter" && !event.isComposing) event.preventDefault();
+      });
+      list.addEventListener("change", updateOptions);
+      window.addEventListener("pageshow", updateOptions);
+      search.hidden = false;
+      updateOptions();
+    });
+
     const summary = destinations.querySelector("[data-destination-count]");
     const choices = 'input[type="checkbox"][data-delivery-choice="true"]';
     const updateCount = () => {

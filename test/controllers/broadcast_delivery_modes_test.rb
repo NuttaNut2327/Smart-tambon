@@ -67,6 +67,34 @@ class BroadcastDeliveryModesTest < ActionDispatch::IntegrationTest
     refute program.publish_to_public_web?
   end
 
+  test "destination search is available for groups with more than six channels" do
+    org = @admin.organization_key
+    6.times do |index|
+      NotificationChannel.create!(organization_key: org, name: "หอกระจายข่าว #{index}", kind: "pa_mqtt", target: "smarttambon/A9701/#{index + 1}")
+    end
+    5.times do |index|
+      NotificationChannel.create!(organization_key: org, name: "กลุ่ม LINE #{index}", kind: "line", target: "C#{format('%032x', index)}")
+    end
+    sign_in @admin
+
+    get new_broadcast_program_path
+    assert_select "[data-destination-search]", 0
+
+    pa = NotificationChannel.create!(organization_key: org, name: "หอกระจายข่าว 7", kind: "pa_mqtt", target: "smarttambon/A9701/7")
+    get new_broadcast_program_path
+    assert_select "[data-destination-filter]", count: 1
+    assert_select "input[type=search][data-destination-search][aria-label='ค้นหา เสียงตามสาย']"
+
+    NotificationChannel.create!(organization_key: org, name: "กลุ่ม LINE 7", kind: "line", target: "C#{'7' * 32}")
+    broadcast = Broadcast.create!(organization_key: org, title: "ข่าวชุมชน", status: "draft",
+                                  delivery_modes: %w[pa notification], channel_ids: [pa.id, @line.id])
+    get broadcast_path(broadcast)
+    assert_select "[data-destination-filter]", count: 2
+    assert_select "input[type=search][data-destination-search][aria-label='ค้นหา LINE OA']"
+    assert_select "[data-destination-filter] > .broadcast-choice-list", count: 2
+    assert_select "[data-destination-list] input[checked][name='broadcast[destination_ids][]']", count: 2
+  end
+
   test "editing a legacy programme leaves dormant destinations unselected" do
     program = BroadcastProgram.create!(organization_key: @admin.organization_key, name: "ข่าวเก่า", channel_ids: [@line.id], delivery_modes: [])
     sign_in @admin
