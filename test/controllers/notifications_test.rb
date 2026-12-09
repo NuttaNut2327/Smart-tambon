@@ -176,6 +176,7 @@ class NotificationsTest < ActionDispatch::IntegrationTest
   test "each อบต. sees and edits only its own channels; staff cannot manage them" do
     get notification_channels_path
     assert_response :success
+    assert_select "section.settings-card > header.notify-channel-header > a[href='#{new_notification_channel_path}']", text: /เพิ่ม LINE OA \(กลุ่ม\)/
     assert_includes response.body, "กลุ่มเวร"
     assert_not_includes response.body, "กลุ่มตำบลอื่น"
 
@@ -359,7 +360,183 @@ class NotificationsTest < ActionDispatch::IntegrationTest
     admin&.destroy
   end
 
+  test "only a system admin can save the central PA broker and its password is write-only" do
+    password = " pa-test-p@ss "
+    params = { notification_setting: { pa_mqtt_host: "mqtt.example.test", pa_mqtt_port: "8884", pa_mqtt_tls: "1",
+                                       pa_mqtt_username: "pa-publisher", pa_mqtt_password: password } }
+
+    patch(notification_settings_path, params:)
+    assert_redirected_to notification_channels_path
+    assert_nil NotificationSetting.current.pa_mqtt_host
+
+    admin = User.create!(username: "mqtt_system_admin", password: "Password123!", role: :system_admin)
+    sign_in admin
+    patch(notification_settings_path, params:)
+    assert_redirected_to notification_settings_path
+
+    setting = NotificationSetting.current
+    assert_equal({ host: "mqtt.example.test", port: 8884, ssl: true, verify_host: true, username: "pa-publisher", password: }, setting.pa_mqtt_connection)
+    assert_not_nil setting.pa_mqtt_password_ciphertext
+    assert_not_equal password, setting.pa_mqtt_password_ciphertext
+
+    follow_redirect!
+    assert_select ".settings-card:has(h2) + #settings-pa-mqtt" do
+      assert_select "h2", text: "MQTT Server สำหรับเสียงตามสาย"
+      assert_select "input[type=password]#notification_setting_pa_mqtt_password:not([value])"
+      assert_select "input[type=checkbox]#notification_setting_pa_mqtt_verify_server[checked]"
+    end
+    assert_not_includes response.body, password.strip
+
+    patch notification_settings_path, params: { notification_setting: { pa_mqtt_port: "1883x", pa_mqtt_password: "changed" } }
+    assert_response :unprocessable_entity
+    assert_includes response.body, "Port ของ MQTT ต้องเป็นเลขจำนวนเต็มระหว่าง 1 ถึง 65535"
+    assert_equal password, setting.reload.pa_mqtt_password
+
+    patch notification_settings_path, params: { notification_setting: { pa_mqtt_verify_server: "0" } }
+    assert_redirected_to notification_settings_path
+    assert setting.reload.pa_mqtt_tls?
+    assert_equal false, setting.pa_mqtt_connection.fetch(:verify_host)
+
+    patch notification_settings_path, params: { notification_setting: { pa_mqtt_tls: "0", pa_mqtt_password: "" } }
+    assert_redirected_to notification_settings_path
+    assert_not setting.reload.pa_mqtt_tls?
+    assert_equal password, setting.pa_mqtt_password
+
+    patch notification_settings_path, params: { notification_setting: { clear_pa_mqtt_password: "1" } }
+    assert_redirected_to notification_settings_path
+    assert_nil setting.reload.pa_mqtt_password
+  ensure
+    admin&.destroy
+  end
+
+  test "system admin can test unsaved MQTT settings with the stored password without publishing or saving" do
+    setting = NotificationSetting.current
+    setting.update!(pa_mqtt_host: "saved.example.test", pa_mqtt_username: "saved-publisher")
+    setting.assign_pa_mqtt_password("saved-password")
+    setting.save!
+
+    post test_mqtt_notification_settings_path, as: :json
+    assert_redirected_to notification_channels_path
+
+    admin = User.create!(username: "mqtt_check_admin", password: "Password123!", role: :system_admin)
+    sign_in admin
+    get notification_settings_path
+    assert_select "#settings-pa-mqtt [data-mqtt-test-url='#{test_mqtt_notification_settings_path}'][type=button]"
+    assert_select "dialog#mqtt-test-dialog[aria-labelledby=mqtt-test-title] form[method=dialog]"
+    assert_select "#mqtt-test-dialog [data-mqtt-test-icon] + h2#mqtt-test-title + p#mqtt-test-message[hidden]"
+
+    broker = TCPServer.new("127.0.0.1", 0)
+    packets = Thread.new do
+      connection = broker.accept
+      first = MQTT::Packet.read(connection)
+      connection.write(MQTT::Packet::Connack.new(return_code: 0).to_s)
+      [first, MQTT::Packet.read(connection)]
+    ensure
+      connection&.close
+    end
+
+    post test_mqtt_notification_settings_path, as: :json, params: {
+      notification_setting: { pa_mqtt_host: "127.0.0.1", pa_mqtt_port: broker.addr[1], pa_mqtt_tls: "0",
+                              pa_mqtt_username: "test-publisher", pa_mqtt_password: "" }
+    }
+    assert_response :success
+    assert_includes response.parsed_body.fetch("message"), "ตอบรับการเชื่อมต่อ"
+    assert_not_includes response.body, "saved-password"
+    assert_equal "saved.example.test", setting.reload.pa_mqtt_host
+
+    assert packets.join(2), "MQTT connection test did not disconnect"
+    connect, disconnect = packets.value
+    assert_instance_of MQTT::Packet::Connect, connect
+    assert_equal "test-publisher", connect.username
+    assert_equal "saved-password", connect.password
+    assert_instance_of MQTT::Packet::Disconnect, disconnect
+  ensure
+    packets&.kill if packets&.alive?
+    broker&.close
+    admin&.destroy
+  end
+
+  test "MQTT connection test reports validation and broker errors without exposing credentials" do
+    admin = User.create!(username: "mqtt_error_admin", password: "Password123!", role: :system_admin)
+    sign_in admin
+
+    post test_mqtt_notification_settings_path, as: :json, params: { notification_setting: { pa_mqtt_host: "https://mqtt.example.test" } }
+    assert_response :unprocessable_entity
+    assert_includes response.parsed_body.fetch("message"), "Host ของ MQTT"
+
+    client = Struct.new(:client_id) do
+      def connect = raise MQTT::ProtocolException, "Connection refused: bad user name or password"
+      def connected? = false
+    end.new
+
+    MQTT::Client.stub(:new, client) do
+      post test_mqtt_notification_settings_path, as: :json, params: {
+        notification_setting: { pa_mqtt_host: "mqtt.example.test", pa_mqtt_tls: "0", pa_mqtt_username: "publisher",
+                                pa_mqtt_password: "attempted-password" }
+      }
+    end
+    assert_response :unprocessable_entity
+    assert_equal "MQTT Server ปฏิเสธชื่อผู้ใช้หรือรหัสผ่าน", response.parsed_body.fetch("message")
+    assert_not_includes response.body, "attempted-password"
+    assert_nil NotificationSetting.current.pa_mqtt_password
+  ensure
+    admin&.destroy
+  end
+
+  test "MQTT test keeps TLS on when certificate verification is explicitly disabled" do
+    admin = User.create!(username: "mqtt_tls_admin", password: "Password123!", role: :system_admin)
+    sign_in admin
+
+    broker = TCPServer.new("127.0.0.1", 0)
+    tls_broker = OpenSSL::SSL::SSLServer.new(broker, self_signed_mqtt_context)
+    packets = Thread.new do
+      begin
+        tls_broker.accept.close
+      rescue OpenSSL::SSL::SSLError
+        # The first client rejects the untrusted certificate.
+      end
+      connection = tls_broker.accept
+      first = MQTT::Packet.read(connection)
+      connection.write(MQTT::Packet::Connack.new(return_code: 0).to_s)
+      [first, MQTT::Packet.read(connection)]
+    ensure
+      connection&.close
+    end
+
+    fields = { pa_mqtt_host: "mqtts://127.0.0.1:#{broker.addr[1]}", pa_mqtt_tls: "0" }
+    post test_mqtt_notification_settings_path, as: :json, params: { notification_setting: fields }
+    assert_response :unprocessable_entity
+    assert_includes response.parsed_body.fetch("message"), "การเชื่อมต่อ TLS ไม่สำเร็จ"
+
+    post test_mqtt_notification_settings_path, as: :json, params: { notification_setting: fields.merge(pa_mqtt_verify_server: "0") }
+    assert_response :success
+    assert NotificationSetting.current.pa_mqtt_verify_server?
+    assert packets.join(2), "MQTT TLS connection test did not disconnect"
+    assert_equal [MQTT::Packet::Connect, MQTT::Packet::Disconnect], packets.value.map(&:class)
+  ensure
+    packets&.kill if packets&.alive?
+    broker&.close
+    admin&.destroy
+  end
+
   private
+
+  def self_signed_mqtt_context
+    key = OpenSSL::PKey::RSA.generate(2048)
+    certificate = OpenSSL::X509::Certificate.new
+    certificate.version = 2
+    certificate.serial = 1
+    certificate.subject = certificate.issuer = OpenSSL::X509::Name.parse("/CN=local-mqtt-test")
+    certificate.public_key = key.public_key
+    certificate.not_before = 1.hour.ago
+    certificate.not_after = 1.hour.from_now
+    certificate.sign(key, OpenSSL::Digest::SHA256.new)
+
+    OpenSSL::SSL::SSLContext.new.tap do |context|
+      context.cert = certificate
+      context.key = key
+    end
+  end
 
   def create_incident(**attributes) = build_incident(**attributes).tap(&:save!)
 

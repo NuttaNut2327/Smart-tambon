@@ -1,0 +1,48 @@
+<% record = form.object %>
+<% scope = form.object_name %>
+<% selected_ids = record.channels.map(&:id) %>
+<% selected_count = channels.count { |channel| channel.enabled? && selected_ids.include?(channel.id) } %>
+<% selected_count += 1 if record.delivers?("internal") %>
+<% selected_count += 1 if record.publish_to_public_web? %>
+<% pa_channels, notification_channels = channels.partition { |channel| channel.kind == "pa_mqtt" } %>
+<% line_channels, other_channels = notification_channels.partition { |channel| channel.kind == "line" } %>
+
+<section class="broadcast-program-destinations" aria-labelledby="broadcast-destination-title" data-program-destinations>
+  <div class="broadcast-destination-heading">
+    <div>
+      <h3 id="broadcast-destination-title">เลือกปลายทางการแจ้งเตือน</h3>
+      <% if editable %><p>คลิกชื่อหรือช่องติ๊กเพื่อเลือกได้หลายปลายทาง แล้วกด “<%= save_label %>”</p><% end %>
+    </div>
+    <span class="broadcast-destination-count" role="status" data-destination-count data-has-selection="<%= selected_count.positive? %>"><%= selected_count.positive? ? "เลือกแล้ว #{selected_count} ปลายทาง" : "ยังไม่ได้เลือกปลายทาง" %></span>
+  </div>
+  <%= hidden_field_tag "#{scope}[destination_ids][]", "", id: nil %>
+  <div class="broadcast-destination-rows">
+    <%= render "broadcasts/destination_group", name: "เสียงตามสาย", icon: "campaign", channels: pa_channels, scope:,
+               selected_ids:, settings_path: pa_channels_organization_settings_path, settings_label: "ไปตั้งค่าช่องเสียงตามสาย",
+               pa_form: form, pa_clips:, manage_pa_audio: %>
+    <%= render "broadcasts/destination_group", name: other_channels.any? ? "LINE OA และช่องทางอื่น" : "LINE OA",
+               icon: "chat", channels: line_channels + other_channels, scope:,
+               selected_ids:, settings_path: notification_channels_path, settings_label: "ตั้งค่าช่องทางแจ้งเตือน" %>
+
+    <fieldset class="broadcast-destination-group broadcast-staff-destination">
+      <legend><span class="material-symbols-outlined" aria-hidden="true">notifications_active</span> แจ้งเตือนภายในระบบ</legend>
+      <label class="broadcast-destination-choice">
+        <%= check_box_tag "#{scope}[notify_staff]", "1", record.delivers?("internal"), id: "#{scope}_notify_staff",
+                          aria: { controls: "broadcast-program-staff-options" }, data: { notify_staff: true, delivery_choice: true } %>
+        <span>แสดงแจ้งเตือนให้เจ้าหน้าที่ของ อบต.</span>
+      </label>
+      <fieldset class="broadcast-destination-options" id="broadcast-program-staff-options" data-staff-options>
+        <label>ระดับความสำคัญ<%= form.select :internal_alert_level, options_for_select(Announcement::LEVELS.invert, record.internal_alert_level) %></label>
+        <label>แสดงนาน (ชั่วโมง)<%= form.number_field :internal_alert_hours, min: 1, max: 168 %></label>
+      </fieldset>
+    </fieldset>
+
+    <fieldset class="broadcast-destination-group">
+      <legend><span class="material-symbols-outlined" aria-hidden="true">public</span> เว็บไซต์ชุมชน</legend>
+      <label class="broadcast-destination-choice">
+        <%= form.check_box :publish_to_public_web, data: { delivery_choice: true } %>
+        <span>แสดงข่าวบนเว็บไซต์สาธารณะของตำบล</span>
+      </label>
+    </fieldset>
+  </div>
+</section>

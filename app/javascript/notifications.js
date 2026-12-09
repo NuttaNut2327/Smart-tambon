@@ -1,5 +1,5 @@
 // Notification settings pages: template variable chips + live preview, test-page mode switching,
-// Telegram/Signal chat lookup, and copy-to-clipboard for the LINE webhook URL.
+// Telegram/Signal chat lookup, MQTT connection testing, and copying the LINE webhook URL.
 (() => {
   const render = (body, variables) => String(body || "")
     .replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (_, name) => (variables[name] ?? "").toString())
@@ -230,11 +230,62 @@
     });
   };
 
+  const initMqttTest = (button) => {
+    const dialog = document.getElementById(button.getAttribute("aria-controls"));
+    const title = dialog.querySelector("#mqtt-test-title");
+    const message = dialog.querySelector("#mqtt-test-message");
+    const icon = dialog.querySelector("[data-mqtt-test-icon]");
+    const showResult = (state, heading, symbol, detail = "") => {
+      dialog.dataset.state = state;
+      title.textContent = heading;
+      message.textContent = detail;
+      message.hidden = !detail;
+      icon.textContent = symbol;
+    };
+
+    button.addEventListener("click", async () => {
+      if (button.getAttribute("aria-busy") === "true") return;
+
+      button.setAttribute("aria-busy", "true");
+      showResult("pending", "กำลังทดสอบการเชื่อมต่อ MQTT", "sync");
+      dialog.showModal();
+
+      try {
+        const fields = Array.from(new FormData(button.form)).filter(([name]) =>
+          name.startsWith("notification_setting[pa_mqtt_") || name === "notification_setting[clear_pa_mqtt_password]"
+        );
+        const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
+        const response = await fetch(button.dataset.mqttTestUrl, {
+          method: "POST",
+          headers: { Accept: "application/json", "X-CSRF-Token": csrf },
+          body: new URLSearchParams(fields)
+        });
+
+        if (response.redirected || [401, 403].includes(response.status)) {
+          throw new Error("โปรดเข้าสู่ระบบด้วยบัญชีผู้ดูแลระบบ แล้วลองอีกครั้ง");
+        }
+        if (!response.headers.get("Content-Type")?.includes("application/json")) {
+          throw new Error(`ระบบไม่สามารถส่งผลการทดสอบกลับมาได้ (HTTP ${response.status})`);
+        }
+
+        const { message: detail } = await response.json();
+        if (!response.ok) throw new Error(detail || "ระบบไม่สามารถทดสอบการเชื่อมต่อได้");
+        showResult("success", "เชื่อมต่อ MQTT สำเร็จ", "check_circle");
+      } catch (error) {
+        const detail = error instanceof TypeError ? "ติดต่อระบบ Smart Tambon ไม่ได้ โปรดตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง" : error.message;
+        showResult("error", "เชื่อมต่อ MQTT ไม่สำเร็จ", "error", detail);
+      } finally {
+        button.removeAttribute("aria-busy");
+      }
+    });
+  };
+
   const init = () => {
     document.querySelectorAll("[data-notify-template-editor]").forEach(initTemplateEditor);
     document.querySelectorAll("[data-notify-test-form]").forEach(initTestForm);
     document.querySelectorAll("[data-notify-searchable-select]").forEach(initSearchableSelect);
     document.querySelectorAll("[data-notify-lookup]").forEach(initLookup);
+    document.querySelectorAll("[data-mqtt-test-url]").forEach(initMqttTest);
     document.querySelectorAll("[data-copy-button]").forEach((button) => button.addEventListener("click", () => {
       const text = button.parentElement.querySelector("[data-copy-source]")?.textContent;
       navigator.clipboard?.writeText(text).then(() => { button.lastChild.textContent = "คัดลอกแล้ว"; });

@@ -1,0 +1,55 @@
+<dialog id="broadcast-pa-audio-dialog" class="broadcast-intro-dialog" aria-labelledby="broadcast-pa-audio-title" data-pa-audio-dialog data-pa-clips-url="<%= broadcast_intros_path(format: :json) %>">
+  <section class="settings-card">
+    <header>
+      <span class="material-symbols-outlined" aria-hidden="true">music_note</span>
+      <div>
+        <h2 id="broadcast-pa-audio-title">จัดการเสียงตามสาย</h2>
+        <p>ตั้งค่าเสียงตามสาย แล้วกด “ใช้ตัวเลือกนี้” ก่อนบันทึก</p>
+      </div>
+    </header>
+
+    <div class="broadcast-pa-audio-slots">
+      <% BroadcastDelivery::PA_AUDIO_FIELDS.each do |field, label| %>
+        <div class="broadcast-pa-audio-slot" data-pa-audio-slot="<%= field %>">
+          <label class="broadcast-intro-field"><%= label %>
+            <select data-pa-audio-choice <%= "autofocus" if field == :pa_intro_id %>>
+              <option value="">ไม่ใช้<%= label %></option>
+              <% pa_clips.each do |clip| %>
+                <%= tag.option clip.name, value: clip.id, data: { audio_url: broadcast_intro_path(clip) } %>
+              <% end %>
+            </select>
+          </label>
+          <div data-pa-audio-preview-panel hidden>
+            <p class="broadcast-intro-hint" id="preview-<%= field %>">ทดลองฟัง<%= label %></p>
+            <audio controls preload="none" class="broadcast-audio" aria-labelledby="preview-<%= field %>" data-pa-audio-preview></audio>
+            <p class="broadcast-intro-hint" role="status" data-pa-audio-player-error hidden>เล่นไฟล์เสียงไม่ได้ กรุณาลองเลือกไฟล์อีกครั้ง</p>
+          </div>
+        </div>
+      <% end %>
+    </div>
+    <% if local_assigns[:speech_options] %>
+      <fieldset class="broadcast-pa-speech">
+        <legend>บทอ่านข่าว</legend>
+        <div class="broadcast-pa-audio-slots">
+          <% Broadcast::PA_SPEECH_FIELDS.each do |field, label| %>
+            <label class="broadcast-intro-field"><%= label %>
+              <% default = Broadcast::PA_SPEECH_DEFAULTS.fetch(field) %>
+              <%= select_tag field, options_for_select(Broadcast::PA_SPEECH_OPTIONS.fetch(field), default),
+                             aria: { describedby: "broadcast-pa-speech-hint" }, data: { pa_speech_input: field } %>
+            </label>
+          <% end %>
+        </div>
+        <p class="broadcast-intro-hint" id="broadcast-pa-speech-hint">จำนวนรอบและความเร็วใช้กับบทอ่านข่าวเท่านั้น</p>
+      </fieldset>
+    <% end %>
+    <p class="broadcast-intro-hint">เมื่อเผยแพร่ ระบบส่งลิงก์คลิปเปิด บทอ่าน และลิงก์คลิปปิดตามลำดับที่เลือก</p>
+
+    <p class="broadcast-intro-hint" data-pa-clips-empty <%= "hidden" if pa_clips.any? %>>ยังไม่มีไฟล์เสียงในคลัง</p>
+    <p class="broadcast-intro-hint broadcast-error" role="status" data-pa-clips-error hidden>โหลดคลังเสียงล่าสุดไม่ได้ ปิดแล้วเปิดหน้าต่างนี้เพื่อลองอีกครั้ง</p>
+
+    <div class="settings-actions broadcast-intro-actions">
+      <button type="button" class="button-link" data-pa-audio-close>ปิด</button>
+      <button type="button" class="button-link primary" data-pa-audio-apply>ใช้ตัวเลือกนี้</button>
+    </div>
+  </section>
+</dialog>

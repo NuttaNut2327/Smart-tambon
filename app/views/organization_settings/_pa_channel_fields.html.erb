@@ -1,0 +1,25 @@
+<%= form_with model: channel, url: pa_channel_organization_settings_path(channel), method: :patch, namespace: dom_id(channel, :pa_channel), class: "settings-pa-channel-fields" do |form| %>
+  <% if channel.errors.any? %>
+    <div class="form-errors" role="alert"><% channel.errors.full_messages.each do |message| %><p><%= message %></p><% end %></div>
+  <% end %>
+    <div class="settings-grid">
+      <label>ชื่อช่องกระจายเสียง
+        <%= form.text_field :name, required: true, placeholder: "เช่น หอกระจายข่าวหมู่ 1" %>
+        <small>ชื่อที่เจ้าหน้าที่จะเห็นในหน้าข่าวประชาสัมพันธ์</small>
+      </label>
+      <label>Topic คำสั่ง
+        <input type="text" value="<%= channel.target %>" readonly spellcheck="false">
+        <small>คัดลอกไปตั้งเป็น Topic ที่ Raspberry Pi เครื่องนี้สมัครฟัง</small>
+      </label>
+      <label>Topic สถานะ (ไม่บังคับ)
+        <%= form.text_field :pa_status_topic, maxlength: 120, placeholder: "เช่น smarttambon/550513/1/status", autocapitalize: "none", spellcheck: false %>
+        <small>ใช้เก็บชื่อ Topic ที่ Raspberry Pi ส่งสถานะกลับ</small>
+      </label>
+    </div>
+  <div class="settings-actions">
+    <%= form.button type: "submit", class: "button-link primary" do %>
+      <span class="material-symbols-outlined" aria-hidden="true">save</span>
+      <span>บันทึกช่องเสียงตามสาย</span>
+    <% end %>
+  </div>
+<% end %>

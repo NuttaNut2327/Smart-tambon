@@ -10,6 +10,8 @@ th:
       broadcast:
         title: หัวข้อข่าว
         script: บทอ่าน
+        pa_repeat: จำนวนรอบอ่านข่าว
+        pa_speed: ความเร็วการพูด
       tts_provider:
         name: ชื่อที่แสดง
         voice: เสียงผู้อ่าน

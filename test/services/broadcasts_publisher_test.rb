@@ -1,10 +1,11 @@
 require "test_helper"
+require "minitest/mock"
 
 class BroadcastsPublisherTest < ActiveSupport::TestCase
   ORG = "subdistrict:test-publisher".freeze
 
   setup do
-    [Broadcast, BroadcastProgram, NotificationChannel].each { |model| model.where(organization_key: ORG).delete_all }
+    [Broadcast, BroadcastProgram, BroadcastIntro, NotificationChannel].each { |model| model.where(organization_key: ORG).delete_all }
     Announcement.where(target_organization_key: ORG).each(&:destroy)
     @pa = NotificationChannel.create!(organization_key: ORG, name: "หอกระจายข่าว ม.1", kind: "pa_mqtt", target: "smart-tambon/pa/test", tags: ["broadcast"])
     @line = NotificationChannel.create!(organization_key: ORG, name: "กลุ่ม LINE อบต.", kind: "line", target: "C#{'a' * 32}", tags: ["broadcast"])
@@ -28,6 +29,79 @@ class BroadcastsPublisherTest < ActiveSupport::TestCase
   test "only channels of the active modes are used" do
     record = broadcast(channel_ids: [@pa.id, @line.id], delivery_modes: %w[notification])
     assert_equal [@line.id], record.channels.map(&:id)
+  end
+
+  test "PA sends the spoken news text without a synthesized audio file" do
+    record = broadcast(channel_ids: [@pa.id], delivery_modes: %w[pa])
+    assert_nil record.audio
+
+    publish = lambda do |channel:, text:, event:, data:|
+      assert_equal @pa, channel
+      assert_equal "ขอให้เตรียมรับมือ", text
+      assert_equal "broadcast", event
+      assert_empty data
+      channel.target
+    end
+
+    Notifications::Service.stub(:publish, publish) { Broadcasts::Publisher.call(record) }
+
+    assert_equal "published", record.reload.status
+    assert_equal [["pa_mqtt", "sent"]], record.deliveries.map { |entry| [entry["kind"], entry["status"]] }
+  end
+
+  test "PA uses the news bullet points when there is no spoken script" do
+    record = broadcast(channel_ids: [@pa.id], delivery_modes: %w[pa], script: nil)
+    publish = lambda do |text:, **|
+      assert_equal "ฝนหนักพรุ่งนี้", text
+      @pa.target
+    end
+
+    Notifications::Service.stub(:publish, publish) { Broadcasts::Publisher.call(record) }
+    assert_equal "sent", record.reload.deliveries.last["status"]
+  end
+
+  test "PA uses the configured speech settings without needing clips or a public media URL" do
+    record = broadcast(channel_ids: [@pa.id], delivery_modes: %w[pa], pa_repeat: 3, pa_speed: 85)
+    publish = lambda do |data:, **|
+      assert_equal({ repeat: 3, speed: 85 }, data)
+      @pa.target
+    end
+
+    Broadcasts::Media.stub(:base_url, "http://localhost:3000") do
+      Notifications::Service.stub(:publish, publish) { Broadcasts::Publisher.call(record) }
+    end
+    assert_equal "sent", record.reload.deliveries.last["status"]
+  end
+
+  test "PA skips the opening step when only a closing clip is selected" do
+    clip = BroadcastIntro.create!(organization_key: ORG, name: "เสียงปิด", media: { "key" => "outro.mp3" })
+    record = broadcast(channel_ids: [@pa.id], delivery_modes: %w[pa], pa_outro_id: clip.id.to_s, script: nil)
+    publish = lambda do |text:, data:, **|
+      assert_equal "ฝนหนักพรุ่งนี้", text
+      assert_equal [:outro], data.fetch(:pa_clips).keys
+      assert_equal clip.name, data[:pa_clips].fetch(:outro).fetch(:title)
+      @pa.target
+    end
+    Broadcasts::Media.stub(:base_url, "http://192.168.1.30:3000") do
+      Notifications::Service.stub(:publish, publish) { Broadcasts::Publisher.call(record) }
+    end
+    assert_equal "sent", record.reload.deliveries.last["status"]
+  end
+
+  test "a localhost media URL fails only the PA delivery" do
+    clip = BroadcastIntro.create!(organization_key: ORG, name: "เสียงเปิด", media: { "key" => "intro.mp3" })
+    record = broadcast(channel_ids: [@pa.id, @line.id], delivery_modes: %w[pa notification], pa_intro_id: clip.id.to_s)
+    publish = lambda do |channel:, **|
+      assert_equal @line, channel
+      "line-reference"
+    end
+    Broadcasts::Media.stub(:base_url, "http://localhost:3000") do
+      Notifications::Service.stub(:publish, publish) { Broadcasts::Publisher.call(record) }
+    end
+    deliveries = record.reload.deliveries.index_by { |delivery| delivery["kind"] }
+    assert_equal "failed", deliveries.fetch("pa_mqtt")["status"]
+    assert_match(/URL/, deliveries.fetch("pa_mqtt")["error"])
+    assert_equal "sent", deliveries.fetch("line")["status"]
   end
 
   test "internal alert creates an announcement for the organisation's staff only" do

@@ -1,5 +1,7 @@
 <% area = current_user.access_area&.name.presence || current_user.subdistrict&.name_th || "ประเทศไทย" %>
 <% editable = !system_admin? && current_user.organization_key == @broadcast.organization_key %>
+<% form_editable = editable && !@broadcast.busy? %>
+<% manage_pa_audio = form_editable && current_user.subdistrict_admin? %>
 <% org_setting = OrganizationSetting.where(organization_key: @broadcast.organization_key).first %>
 <div class="shell dashboard-shell gis-dashboard users-shell broadcasts-shell">
   <%= render "dashboard/sidebar", active_nav: :broadcasts, initial_area: area %>
@@ -10,6 +12,7 @@
         <%= link_to broadcasts_path, class: "button-link" do %><span class="material-symbols-outlined">arrow_back</span>กลับ<% end %></section>
       <% if notice.present? %><p class="activity-flash notice"><%= notice %></p><% end %>
       <% if alert.present? %><p class="activity-flash alert"><%= alert %></p><% end %>
+      <% if @broadcast.errors.any? %><div class="form-errors" role="alert"><% @broadcast.errors.full_messages.each do |message| %><p><%= message %></p><% end %></div><% end %>
       <% if @broadcast.error_message.present? %><p class="activity-flash alert"><span class="material-symbols-outlined">error</span> <%= @broadcast.error_message %></p><% end %>
       <div class="broadcast-working" data-broadcast-working <%= "hidden" unless @broadcast.busy? %>><span class="cctv-spinner"></span><b data-broadcast-working-text><%= { "generate" => "AI กำลังสรุปข่าวจากข้อมูลล่าสุด…", "synthesize" => "กำลังสร้างเสียงอ่านข่าว…", "publish" => "กำลังส่งข่าวไปยังช่องทางที่เลือก…" }[@broadcast.pending_tasks.first] || "กำลังประมวลผล…" %></b><small>หน้านี้จะอัปเดตเองเมื่อเสร็จ</small></div>
 
@@ -17,15 +20,16 @@
         <section class="settings-card broadcast-editor">
           <header><span class="material-symbols-outlined">edit_note</span><div><h2>เนื้อหาข่าว</h2><p>ตรวจข้อเท็จจริงกับ "ข้อมูลที่ใช้สรุป" ด้านล่างก่อนเผยแพร่ — แก้ข้อความได้ตามต้องการ</p></div></header>
           <%= form_with model: @broadcast, url: broadcast_path(@broadcast), method: :patch, html: { class: "settings-form", id: "broadcast-form" } do |form| %>
-            <fieldset <%= "disabled" unless editable && !@broadcast.busy? %> class="broadcast-fields">
+            <fieldset <%= "disabled" unless form_editable %> class="broadcast-fields">
               <label>หัวข้อข่าว<%= form.text_field :title, required: true %></label>
               <label>ประเด็นสำคัญ (บรรทัดละ 1 ข้อ — ใช้ในโพสต์ Facebook/LINE)<%= text_area_tag "broadcast[bullets_text]", @broadcast.bullets_text, rows: 6, data: { broadcast_bullets: true } %></label>
               <label>บทอ่านออกเสียง (เสียงตามสาย)<%= form.text_area :script, rows: 12, data: { broadcast_script: true } %><small data-script-stats></small></label>
-              <%= render "broadcasts/delivery_fields", scope: "broadcast", record: @broadcast, channels: @channels %>
+              <%= render "broadcasts/destinations", form:, channels: @channels, pa_clips: @pa_clips,
+                         editable: form_editable, manage_pa_audio:, save_label: "บันทึกข่าว" %>
             </fieldset>
             <% if editable %>
               <div class="settings-actions">
-                <%= form.button type: "submit", class: "button-link primary", disabled: @broadcast.busy? do %><span class="material-symbols-outlined">save</span>บันทึกข้อความ<% end %>
+                <%= form.button type: "submit", class: "button-link primary", disabled: @broadcast.busy? do %><span class="material-symbols-outlined">save</span>บันทึกข่าว<% end %>
                 <small>บันทึกก่อนสร้างเสียงหรือเผยแพร่</small>
               </div>
             <% end %>
@@ -35,7 +39,7 @@
               <%= button_to regenerate_broadcast_path(@broadcast), method: :post, class: "button-link", disabled: @broadcast.busy? || @broadcast.broadcast_program.nil?, form: { onsubmit: "return confirm('สรุปข่าวใหม่จากข้อมูลล่าสุด? ข้อความที่แก้ไว้จะถูกแทนที่')" } do %><span class="material-symbols-outlined">autorenew</span>สรุปข่าวใหม่<% end %>
               <%= button_to synthesize_broadcast_path(@broadcast), method: :post, class: "button-link", disabled: @broadcast.busy? || @broadcast.spoken_text.blank? do %><span class="material-symbols-outlined">record_voice_over</span><%= @broadcast.audio ? "สร้างเสียงใหม่" : "สร้างเสียงอ่าน" %><% end %>
               <% if current_user.subdistrict_admin? %>
-                <button type="submit" form="broadcast-form" name="publish_after_save" value="1" class="button-link primary" <%= "disabled" if @broadcast.busy? || @broadcast.spoken_text.blank? %> onclick="return confirm('บันทึกการตั้งค่าปัจจุบันและเผยแพร่ข่าวนี้ไปยังช่องทางที่เลือก? ข่าวจะถูกส่งออกสู่สาธารณะทันที')"><span class="material-symbols-outlined">campaign</span><%= @broadcast.status == "published" ? "บันทึกและเผยแพร่อีกครั้ง" : "บันทึกและเผยแพร่" %></button>
+                <button type="submit" form="broadcast-form" name="publish_after_save" value="1" class="button-link primary" <%= "disabled" if @broadcast.busy? || @broadcast.spoken_text.blank? %> onclick="return confirm('บันทึกข่าวและส่งไปยังปลายทางที่เลือกตอนนี้หรือไม่?')"><span class="material-symbols-outlined">campaign</span><%= @broadcast.status == "published" ? "บันทึกและเผยแพร่อีกครั้ง" : "บันทึกและเผยแพร่" %></button>
               <% end %>
               <%= button_to "ลบข่าว", broadcast_path(@broadcast), method: :delete, class: "button-link danger", form: { onsubmit: "return confirm('ลบข่าวนี้และไฟล์เสียง/ภาพ?')" } %>
             </div>
@@ -77,7 +81,9 @@
         <h3>ข้อมูลจากระบบ ณ เวลาที่สรุป</h3>
         <pre><%= @broadcast.context_snapshot.present? ? JSON.pretty_generate(@broadcast.context_snapshot) : "ยังไม่มีข้อมูล" %></pre>
       </details>
+      <% if manage_pa_audio %><%= render "broadcasts/pa_audio_dialog", pa_clips: @pa_clips, speech_options: true %><% end %>
     </div>
   </main>
 </div>
 <%= javascript_include_tag "broadcasts", defer: true %>
+<%= javascript_include_tag "broadcast_settings", defer: true %>

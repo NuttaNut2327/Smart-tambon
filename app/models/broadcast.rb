@@ -17,6 +17,12 @@ class Broadcast
   }.freeze
   # Work the worker picks up: generate the text, synthesize the voice, publish to channels.
   TASKS = %w[generate synthesize publish].freeze
+  PA_SPEECH_FIELDS = { pa_repeat: "จำนวนรอบอ่านข่าว", pa_speed: "ความเร็วการพูด" }.freeze
+  PA_SPEECH_OPTIONS = {
+    pa_repeat: { "1 รอบ" => 1, "2 รอบ" => 2, "3 รอบ" => 3 }.freeze,
+    pa_speed: { "ช้า" => 85, "ปกติ" => 100, "เร็ว" => 115 }.freeze
+  }.freeze
+  PA_SPEECH_DEFAULTS = { pa_repeat: 1, pa_speed: PA_SPEECH_OPTIONS.fetch(:pa_speed).fetch("ปกติ") }.freeze
 
   belongs_to :broadcast_program, optional: true
 
@@ -37,6 +43,8 @@ class Broadcast
   field :audio_text_digest, type: String
   field :image, type: Hash
   field :channel_ids, type: Array, default: []
+  field :pa_repeat, type: Integer
+  field :pa_speed, type: Integer
   field :deliveries, type: Array, default: []
   field :error_message, type: String
   field :generated_at, type: Time
@@ -54,6 +62,11 @@ class Broadcast
 
   validates :organization_key, presence: true
   validates :status, inclusion: { in: STATUSES.keys }
+  validates :pa_repeat, :pa_speed, numericality: { only_integer: true, greater_than: 0, message: "ต้องเป็นจำนวนเต็มมากกว่า 0" }, allow_nil: true
+  validates :pa_repeat, inclusion: { in: PA_SPEECH_OPTIONS.fetch(:pa_repeat).values, message: "เลือกได้ 1–3 รอบ" },
+            allow_nil: true, if: :pa_repeat_changed?
+  validates :pa_speed, inclusion: { in: PA_SPEECH_OPTIONS.fetch(:pa_speed).values, message: "เลือกได้เฉพาะ ช้า ปกติ หรือเร็ว" },
+            allow_nil: true, if: :pa_speed_changed?
   before_validation :normalize
 
   scope :for_organization, ->(key) { where(organization_key: key) }

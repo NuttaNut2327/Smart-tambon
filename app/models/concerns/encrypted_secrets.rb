@@ -4,7 +4,7 @@ module EncryptedSecrets
   extend ActiveSupport::Concern
 
   class_methods do
-    def encrypted_secret(name, purpose: "#{model_name.singular}-secrets")
+    def encrypted_secret(name, purpose: "#{model_name.singular}-secrets", strip: true)
       field :"#{name}_ciphertext", type: String
 
       define_method(name) { EncryptedSecrets.decrypt(self[:"#{name}_ciphertext"], purpose) }
@@ -15,9 +15,10 @@ module EncryptedSecrets
       end
       define_method(:"assign_#{name}") do |value, clear: false|
         next self[:"#{name}_ciphertext"] = nil if clear
-        next if value.blank?
+        next if strip ? value.blank? : value.to_s.empty?
 
-        self[:"#{name}_ciphertext"] = EncryptedSecrets.encryptor(purpose).encrypt_and_sign(value.to_s.strip)
+        value = strip ? value.to_s.strip : value.to_s
+        self[:"#{name}_ciphertext"] = EncryptedSecrets.encryptor(purpose).encrypt_and_sign(value)
       end
     end
   end
