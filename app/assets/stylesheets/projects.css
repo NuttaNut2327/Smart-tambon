@@ -192,6 +192,69 @@
 .finance-sankey{margin-bottom:16px}
 .finance-sankey h2{margin:0 0 8px;font-size:16px;color:var(--theme-text)}
 .sankey{display:block;width:100%;height:auto}
+
+/* Keep finance sections and dense monetary tables readable on both finance screens. */
+.finance-page{padding-top:32px;padding-bottom:48px}
+.finance-page>.city-heading{margin-bottom:20px}
+.finance-page>.users-card,.finance-page>.finance-cards,.finance-page>.finance-sankey,.finance-page>.finance-notes{margin-bottom:24px}
+.finance-page .users-card{padding:20px 24px}
+.finance-page .users-list-card{padding:0}
+.finance-page .users-toolbar{padding:20px 24px 16px;gap:16px}
+.finance-page .users-toolbar h2{font-size:18px;line-height:1.4}
+.finance-page .users-toolbar p{font-size:13px;line-height:1.6}
+.finance-page .users-table-wrap{overflow-x:auto}
+.finance-page .users-table{font-size:14px;line-height:1.5}
+.finance-page .users-table th,.finance-page .users-table td{padding:13px 14px;vertical-align:middle}
+.finance-page .users-table th{font-size:13px;line-height:1.45}
+.finance-page .users-table.finance-table{min-width:920px}
+.finance-page .users-table.finance-table th,.finance-page .users-table.finance-table td{padding:13px 14px}
+.finance-page .finance-table td:first-child{min-width:150px}
+.finance-page .finance-table td.numeric,.finance-page .finance-table th.numeric{white-space:nowrap}
+.finance-page .finance-table input{width:112px;max-width:100%;padding:9px 10px;font-size:14px}
+.finance-page .finance-periods{gap:16px}
+.finance-page .finance-period{padding:16px;gap:12px}
+.finance-page .finance-period-form{gap:10px}
+.finance-page .finance-controls{gap:16px 24px}
+.finance-page .finance-cards{gap:16px}
+.finance-page .finance-card{padding:20px 22px;gap:8px}
+.finance-page .finance-actions{justify-content:flex-start;padding:0 24px 20px;margin-top:20px}
+.finance-page .finance-actions .button-link{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:8px 16px;line-height:1.2}
+.finance-page .finance-actions .material-symbols-outlined{font-size:20px;line-height:1}
+.finance-page .finance-amendment-form{padding:0 24px 24px;margin-top:20px;gap:14px}
+.finance-page .finance-history summary{padding:20px 24px;font-size:16px}
+@media(max-width:760px){.finance-page{padding-top:20px;padding-bottom:32px}.finance-page .users-card{padding:16px}.finance-page .users-list-card{padding:0}.finance-page .users-toolbar{padding:18px 16px 14px}.finance-page .finance-actions{padding:0 16px 16px}.finance-page .finance-amendment-form{padding:0 16px 16px}}
+/* Amendment card: separate the empty state from its entry form and keep fields aligned. */
+.project-shell .finance-page .users-list-card>.finance-amendment-form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px 16px;margin:0;padding:24px;border-top:1px solid var(--theme-border);align-items:end}
+.project-shell .finance-page .finance-amendment-form>label{min-width:0;width:100%;font-size:13px;line-height:1.5}
+.project-shell .finance-page .finance-amendment-form>label:first-child{flex:none}
+.project-shell .finance-page .finance-amendment-form input,.project-shell .finance-page .finance-amendment-form select{width:100%;min-width:0;height:42px}
+.project-shell .finance-page .finance-amendment-form>label:nth-of-type(7){grid-column:span 3}
+.project-shell .finance-page .finance-amendment-form>.button-link{min-height:42px;justify-content:center}
+.project-shell .finance-page .finance-amendment-form+.cctv-empty,.project-shell .finance-page .users-list-card>.cctv-empty{padding:32px 24px}
+@media(max-width:900px){.project-shell .finance-page .users-list-card>.finance-amendment-form{grid-template-columns:repeat(2,minmax(0,1fr))}.project-shell .finance-page .finance-amendment-form>label:nth-of-type(7){grid-column:span 2}}
+@media(max-width:560px){.project-shell .finance-page .users-list-card>.finance-amendment-form{grid-template-columns:1fr;padding:20px 16px}.project-shell .finance-page .finance-amendment-form>label:nth-of-type(7){grid-column:auto}}
+/* Finance overview table: clear section breaks, aligned amounts, and a readable percentage. */
+.project-shell .finance-page>.finance-spend+.finance-spend{margin-top:24px}
+.project-shell .finance-page .finance-spend .users-toolbar{border-bottom:1px solid #e2e9df}
+.project-shell .finance-page .finance-spend-expense .users-toolbar{border-left:4px solid #b77a44}
+.project-shell .finance-page .finance-spend-revenue .users-toolbar{border-left:4px solid #5c8a67}
+.project-shell .finance-page .finance-spend>.users-table-wrap{margin:0;padding:0}
+.project-shell .finance-page .finance-spend .finance-overview-table{width:100%;margin:0;table-layout:auto;min-width:940px;font-variant-numeric:tabular-nums}
+.project-shell .finance-page .finance-spend .finance-overview-table th:nth-child(n),.project-shell .finance-page .finance-spend .finance-overview-table td:nth-child(n){width:auto;height:auto;padding:15px 16px;font-size:14px;line-height:1.5;overflow:visible;text-overflow:clip;white-space:normal}
+.project-shell .finance-page .finance-spend .finance-overview-table thead th{background:#f5f6f1;color:#35483c;font-size:13px;font-weight:700;text-align:left;white-space:nowrap;border-bottom:2px solid #dce5da}
+.project-shell .finance-page .finance-spend .finance-overview-table th:first-child,.project-shell .finance-page .finance-spend .finance-overview-table td:first-child{min-width:235px;text-align:left}
+.project-shell .finance-page .finance-spend .finance-overview-table td.numeric,.project-shell .finance-page .finance-spend .finance-overview-table thead th.numeric{text-align:right;white-space:nowrap}
+.project-shell .finance-page .finance-spend .finance-overview-table .finance-data-row:nth-child(odd){background:#fafbf8}
+.project-shell .finance-page .finance-spend .finance-overview-table .finance-data-row:hover{background:#f0f5ef}
+.project-shell .finance-page .finance-spend .finance-overview-table .finance-data-row td:first-child{font-weight:600;color:#2c3930}
+.project-shell .finance-page .finance-spend .finance-overview-table .finance-data-row td:nth-child(4){font-weight:700;color:#2c3930}
+.project-shell .finance-page .finance-spend .finance-overview-table .finance-side-row th{padding:12px 16px;background:#eaf1ea;color:#2c5d3e;font-size:14px;font-weight:800;text-align:left;border-top:0;border-bottom:1px solid #d8e5d8;border-left:4px solid #5c8a67}
+.project-shell .finance-page .finance-spend .finance-overview-table .finance-total-row td{padding:18px 16px;background:#f2f6ef;border-top:2px solid #cadaca;border-bottom:0;color:#263e2e;font-weight:700}
+.finance-progress{display:flex;align-items:center;gap:10px;min-width:155px}
+.finance-progress .finance-bar{flex:1;min-width:70px;height:9px;background:#e5ece4}
+.finance-progress strong{min-width:52px;color:#2f6944;font-size:13px;font-weight:700;text-align:right;white-space:nowrap}
+.finance-progress.over-plan .finance-bar span{background:#c77a2d}
+.finance-progress.over-plan strong{color:#a45c18}
 .sankey-empty{margin:0;color:var(--theme-muted);font-size:13px}
 .sankey-node.revenue{fill:var(--theme-secondary)}
 .sankey-node.total{fill:var(--theme-primary)}

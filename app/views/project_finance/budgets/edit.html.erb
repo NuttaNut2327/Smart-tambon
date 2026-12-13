@@ -6,7 +6,7 @@
   <%= render "dashboard/sidebar", active_nav: :projects, initial_area: finance_area %>
   <main class="dashboard-main content">
     <header class="dashboard-header gis-topbar"><div><p class="topbar-kicker"><%= system_name %></p><span class="breadcrumb"><span id="selection-label"><%= finance_area %></span><b>›</b><span>ภาพรวมการเงิน</span><b>›</b><span>กรอกข้อมูล <%= fiscal_year %></span></span></div><div class="header-avatar"><%= current_user.username.first.upcase %></div></header>
-    <div class="dashboard-content users-page users-workspace">
+    <div class="dashboard-content users-page users-workspace finance-page">
       <section class="city-heading users-title-row"><div><p class="page-kicker">ภาพรวมการเงิน</p><h1>กรอกข้อมูลการเงิน ปีงบประมาณ <%= fiscal_year %></h1><p>บันทึกงบตามข้อบัญญัติ ยอดจ่ายจริงรายไตรมาส และการโอนงบระหว่างปี ให้ตรงกับรายงาน e-LAAS</p></div><%= link_to project_finance_overview_path(fiscal_year: fiscal_year), class: "button-link" do %><span class="material-symbols-outlined">monitoring</span>ดูภาพรวม<% end %></section>
       <%= render "projects/tabs", active: :finance %>
       <% if notice.present? %><p class="cctv-flash notice"><%= notice %></p><% end %>

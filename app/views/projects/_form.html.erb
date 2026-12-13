@@ -99,12 +99,34 @@
     const mapElement = document.querySelector("#project-location-map");
     if (!window.ol || !mapElement) return;
     const marker = new ol.Feature();
+    const boundarySource = new ol.source.Vector();
+    const maskSource = new ol.source.Vector();
+    const maskLayer = new ol.layer.Vector({ source: maskSource, style: new ol.style.Style({ fill: new ol.style.Fill({ color: "rgba(44, 57, 48, 0.58)" }) }) });
+    const boundaryLayer = new ol.layer.Vector({ source: boundarySource, style: new ol.style.Style({ stroke: new ol.style.Stroke({ color: "#567f6d", width: 3 }), fill: new ol.style.Fill({ color: "rgba(0, 0, 0, 0)" }) }) });
     const markerLayer = new ol.layer.Vector({ source: new ol.source.Vector({ features: [marker] }), style: window.SmartTambonProjects?.markerStyle("planned") });
     const map = new ol.Map({
       target: mapElement,
-      layers: [new ol.layer.Tile({ source: new ol.source.OSM() }), markerLayer],
+      layers: [new ol.layer.Tile({ source: new ol.source.OSM() }), maskLayer, boundaryLayer, markerLayer],
       view: new ol.View({ center: ol.proj.fromLonLat(JSON.parse(mapElement.dataset.center)), zoom: Number(mapElement.dataset.zoom) })
     });
+    fetch("/api/access_area", { headers: { Accept: "application/json" } })
+      .then(response => { if (!response.ok) throw new Error("ไม่พบขอบเขตพื้นที่ดูแล"); return response.json(); })
+      .then(data => {
+        const features = new ol.format.GeoJSON().readFeatures(data, { dataProjection: "EPSG:4326", featureProjection: "EPSG:3857" });
+        const polygons = features.flatMap(feature => {
+          const geometry = feature.getGeometry();
+          if (geometry?.getType() === "Polygon") return [geometry];
+          if (geometry?.getType() === "MultiPolygon") return geometry.getPolygons();
+          return [];
+        });
+        if (!polygons.length) return;
+        boundarySource.addFeatures(features);
+        const outside = ol.geom.Polygon.fromExtent(ol.proj.get("EPSG:3857").getExtent());
+        polygons.forEach(polygon => outside.appendLinearRing(new ol.geom.LinearRing(polygon.getCoordinates()[0])));
+        maskSource.addFeature(new ol.Feature(outside));
+        map.getView().fit(boundarySource.getExtent(), { padding: [28, 28, 28, 28], maxZoom: 15, duration: 250 });
+      })
+      .catch(error => console.warn("Project map boundary unavailable:", error));
     const syncMarker = () => {
       const lat = parseFloat(latInput.value), lon = parseFloat(lonInput.value);
       marker.setGeometry(Number.isFinite(lat) && Number.isFinite(lon) ? new ol.geom.Point(ol.proj.fromLonLat([lon, lat])) : undefined);

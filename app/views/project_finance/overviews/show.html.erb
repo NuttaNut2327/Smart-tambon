@@ -3,7 +3,7 @@
   <%= render "dashboard/sidebar", active_nav: :projects, initial_area: finance_area %>
   <main class="dashboard-main content">
     <header class="dashboard-header gis-topbar"><div><p class="topbar-kicker"><%= system_name %></p><span class="breadcrumb"><span id="selection-label"><%= finance_area %></span><b>›</b><span>ภาพรวมการเงิน</span></span></div><div class="header-avatar"><%= current_user.username.first.upcase %></div></header>
-    <div class="dashboard-content users-page users-workspace">
+    <div class="dashboard-content users-page users-workspace finance-page">
       <% if system_admin_hint? %>
         <section class="city-heading users-title-row"><div><p class="page-kicker">ภาพรวมการเงิน</p><h1>ภาพรวมการเงิน</h1></div></section>
         <%= render "projects/tabs", active: :finance %>
