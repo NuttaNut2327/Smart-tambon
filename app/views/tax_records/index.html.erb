@@ -1,0 +1,26 @@
+<% area = current_user.access_area&.name.presence || current_user.subdistrict&.name_th || "พื้นที่ดูแล" %>
+<div class="shell dashboard-shell gis-dashboard users-shell tax-shell">
+  <%= render "dashboard/sidebar", active_nav: :tax_records, initial_area: area %>
+  <main class="dashboard-main content">
+    <header class="dashboard-header gis-topbar"><div><p class="topbar-kicker"><%= system_name %></p><span class="breadcrumb"><%= area %> › จัดการภาษี</span></div></header>
+    <div class="dashboard-content users-page tax-page">
+      <section class="city-heading tax-heading"><div><p class="page-kicker">การจัดเก็บรายได้</p><h1><%= TaxRecord::TAX_TYPES[@type] %></h1><p>ติดตามข้อมูลที่ยื่นเข้ามา การประเมิน และการชำระภาษีตามปี</p></div><%= link_to new_tax_record_path(year: @year, tax_type: @type), class: "button-link primary" do %><span class="material-symbols-outlined">add</span>เพิ่มข้อมูล<%= TaxRecord::TAX_TYPES[@type] %><% end %></section>
+      <% if notice.present? %><p class="tax-message"><%= notice %></p><% end %>
+      <% if alert.present? %><p class="tax-message error"><%= alert %></p><% end %>
+      <nav class="tax-tabs" aria-label="ประเภทภาษี"><% TaxRecord::TAX_TYPES.each do |key, title| %><%= link_to tax_records_path(year: @year, tax_type: key, review_status: @review), class: "tax-tab #{'active' if @type == key}", aria: { current: (@type == key ? 'page' : nil) } do %><span class="material-symbols-outlined"><%= key == 'sign' ? 'signpost' : 'landscape' %></span><%= title %><span class="tax-tab-count"><%= @tab_counts[key] %></span><% end %><% end %></nav>
+      <section class="tax-panel">
+        <form action="<%= tax_records_path %>" method="get" class="tax-filters">
+          <%= hidden_field_tag :tax_type, @type %>
+          <label>ปีภาษี (พ.ศ.)<%= select_tag :year, options_for_select(@years, @year) %></label>
+          <label>สถานะรับเรื่อง<%= select_tag :review_status, options_for_select(TaxRecord::REVIEW_STATUSES.map { |key, name| [name, key] }, @review), include_blank: "ทุกสถานะ" %></label>
+          <button class="button-link primary" type="submit">กรองข้อมูล</button>
+        </form>
+        <div class="tax-summary"><div><strong><%= @records.size %></strong><span>รายการในผลการกรอง</span></div><div><strong><%= @records.count { |r| r.review_status == "pending" } %></strong><span>รอรับเรื่อง</span></div><div><strong><%= @records.count { |r| r.payment_status(@settings[r.tax_type]) == "เกินกำหนด" } %></strong><span>เกินกำหนด</span></div><div><strong><%= @records.count { |r| r.payment_status(@settings[r.tax_type]) == "ชำระครบ" } %></strong><span>ชำระครบ</span></div></div>
+      </section>
+      <section class="tax-panel"><div class="tax-section-heading"><div><h2>กำหนดการจัดเก็บปี <%= @year %></h2><p><%= TaxRecord::TAX_TYPES[@type] %> · วันรับแบบ ประเมิน ชำระ และวันขยายเวลา</p></div><% if current_user.subdistrict_admin? || current_user.system_admin? %><%= link_to "ตั้งค่ากำหนดการ", edit_tax_year_setting_path(year: @year, tax_type: @type), class: "button-link" %><% end %></div><div class="tax-schedule-grid"><article class="tax-schedule"><p>รับแบบถึง <b><%= @settings[@type]&.extended_filing_ends_on || @settings[@type]&.filing_ends_on || "ยังไม่กำหนด" %></b></p><p>ประเมินถึง <b><%= @settings[@type]&.extended_assessment_ends_on || @settings[@type]&.assessment_ends_on || "ยังไม่กำหนด" %></b></p><p>ชำระถึง <b><%= @settings[@type]&.effective_payment_due_on || "ยังไม่กำหนด" %></b></p></article></div>
+      <% if @public_link %><p class="tax-public-link">ลิงก์ให้ประชาชนยื่นข้อมูลผ่าน LINE LIFF: <%= link_to @public_link, @public_link, target: "_blank", rel: "noopener noreferrer" %></p><% end %></section>
+      <section class="tax-panel"><div class="tax-section-heading"><div><h2>แผนที่สถานที่จัดเก็บภาษี</h2><p>แสดงเฉพาะรายการที่มีพิกัดในผลการกรอง</p></div></div><div class="tax-map" data-tax-map></div><script type="application/json" id="tax-map-points"><%= raw json_escape(@map_points.to_json) %></script><script type="application/json" id="tax-map-boundary"><%= raw json_escape(@boundary.to_json) %></script></section>
+      <section class="tax-panel"><div class="tax-section-heading"><div><h2>รายการภาษี</h2><p>เปิดแต่ละรายการเพื่อรับเรื่อง ตรวจสอบ และบันทึกการชำระ</p></div></div><div class="tax-table-wrap"><table class="tax-table"><thead><tr><th>รหัส / สถานที่</th><th>ผู้เสียภาษี</th><th>ประเภท</th><th>สถานะเรื่อง</th><th>กำหนดชำระ</th><th>การชำระ</th></tr></thead><tbody><% @records.each do |record| %><tr><td><%= link_to record.reference_code, tax_record_path(record) %><small><%= record.property_name.presence || record.address %></small></td><td><%= record.taxpayer_name %></td><td><%= TaxRecord::TAX_TYPES[record.tax_type] %></td><td><%= TaxRecord::REVIEW_STATUSES[record.review_status] %><small><%= record.source == "line_liff" ? "ยื่นผ่าน LINE" : "เจ้าหน้าที่บันทึก" %></small></td><td><%= record.effective_due_on(@settings[record.tax_type]) || "ยังไม่กำหนด" %></td><td><span class="tax-status <%= record.payment_status(@settings[record.tax_type]) == 'เกินกำหนด' ? 'overdue' : '' %>"><%= record.payment_status(@settings[record.tax_type]) %></span></td></tr><% end %></tbody></table><% if @records.empty? %><div class="tax-empty">ยังไม่มีข้อมูลภาษีตามเงื่อนไขนี้</div><% end %></div></section>
+    </div>
+  </main>
+</div>

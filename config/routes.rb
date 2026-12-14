@@ -42,6 +42,9 @@ Rails.application.routes.draw do
   get "liff/follow/:token/:incident_id", to: "public_incident_reports#liff_follow", as: :liff_follow_public_incident_report
   post "liff/follow/:token/:incident_id", to: "public_incident_reports#follow_existing", as: :follow_existing_public_incident_report
   get "liff", to: "public_incident_reports#liff_bootstrap", as: :liff_bootstrap
+  get "liff/tax/:token", to: "public_tax_forms#show", as: :liff_public_tax_form
+  post "liff/tax/:token", to: "public_tax_forms#create"
+  get "tax/submit/:token", to: "public_tax_forms#show", as: :public_tax_form
   get "report/:token/reverse_geocode", to: "public_incident_reports#reverse_geocode", as: :reverse_geocode_public_incident_report
   get "report/:token/similar_incidents", to: "public_incident_reports#similar_incidents", as: :similar_incidents_public_incident_report
   post "report/:token/similar_incidents/:incident_id/confirm", to: "public_incident_reports#confirm_similar_incident", as: :confirm_similar_incident_public_incident_report
@@ -193,6 +196,11 @@ Rails.application.routes.draw do
   resources :projects, except: :show do
     get "photos/:photo_id(/:variant)", action: :photo, on: :member, as: :photo, constraints: { variant: /thumb/ }
   end
+  resources :tax_records do
+    get "photos/:photo_id(/:variant)", action: :photo, on: :member, as: :photo, constraints: { variant: /thumb/ }
+  end
+  get "tax_settings/:year/:tax_type", to: "tax_year_settings#edit", as: :edit_tax_year_setting
+  patch "tax_settings/:year/:tax_type", to: "tax_year_settings#update", as: :tax_year_setting
   authenticated :user do
     root "dashboard#index", as: :authenticated_root
   end
