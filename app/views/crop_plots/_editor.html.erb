@@ -1,0 +1,74 @@
+<% editing = @plot.persisted? %>
+<% area_parts = ->(value) { total = value.to_f; [(total / 400).floor, ((total % 400) / 100).floor, (total % 100).round(2)] } %>
+<div class="shell dashboard-shell gis-dashboard users-shell crop-shell">
+  <%= render "dashboard/sidebar", active_nav: :crop_plots %>
+  <main class="dashboard-main content">
+    <header class="dashboard-header gis-topbar"><div><p class="topbar-kicker"><%= system_name %></p><span class="breadcrumb">ทะเบียนเพาะปลูก › <%= editing ? "แก้ไขข้อมูลแปลง" : "เพิ่มแปลง" %></span></div></header>
+    <div class="dashboard-content users-page crop-editor-page" data-crop-form-page>
+      <section class="crop-heading"><div><p class="page-kicker">ทะเบียนเพาะปลูก</p><h1><%= editing ? "แก้ไขข้อมูลแปลง" : "เพิ่มแปลงเพาะปลูก" %></h1><p>บันทึกข้อมูลแปลง กิจกรรม และรอบเพาะปลูกในขั้นตอนเดียว หรือเพิ่มรอบภายหลังก็ได้</p></div><%= link_to crop_plots_path(plot_id: @plot.id), class: "button-link" do %><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>กลับหน้าทะเบียน<% end %></section>
+      <% if alert.present? %><p class="crop-form-errors" role="alert"><%= alert %></p><% end %>
+      <% if @plot.errors.any? %><div class="crop-form-errors" role="alert"><strong>กรุณาตรวจสอบข้อมูล</strong><ul><% @plot.errors.full_messages.each do |message| %><li><%= message %></li><% end %></ul></div><% end %>
+      <%= form_with model: @plot, html: { multipart: true, data: { crop_plot_form: true } } do |form| %>
+        <nav class="crop-form-stepper" aria-label="ขั้นตอนการกรอกข้อมูล" data-crop-stepper>
+          <button type="button" class="is-current" data-crop-step="0" aria-current="step"><span>1</span><strong>ข้อมูลแปลง</strong></button>
+          <button type="button" data-crop-step="1"><span>2</span><strong>กิจกรรมและสิ่งปลูกสร้าง</strong></button>
+          <button type="button" data-crop-step="2"><span>3</span><strong>รอบเพาะปลูก</strong></button>
+          <button type="button" data-crop-step="3"><span>4</span><strong>หลักฐานและตรวจสอบ</strong></button>
+        </nav>
+        <p class="crop-step-intro" data-crop-step-intro>ระบุที่ตั้งและวาดขอบเขตแปลงบนแผนที่</p>
+        <div class="crop-form-step" data-crop-step-panel="0">
+        <section class="crop-editor-card"><div class="crop-editor-card-heading"><span class="material-symbols-outlined">map</span><div><h2>ข้อมูลแปลงและที่ตั้ง</h2><p>วาดขอบเขตบนแผนที่ดาวเทียม ระบบจะคำนวณพื้นที่และพิกัดให้อัตโนมัติ</p></div></div>
+          <div class="crop-form-grid"><label>รหัสแปลงในแผนที่ภาษี<%= form.text_field :parcel_id, value: @plot.parcel_id.presence || @plot.tax_map_number, placeholder: "รหัสอ้างอิงแปลงของ อบต." %></label><label>หมู่บ้าน<%= form.select :village, options_for_select(@village_options, @plot.village), { include_blank: "เลือกหมู่บ้าน" } %></label><label>ตำบล<%= form.text_field :subdistrict_name, value: @plot.subdistrict_name.presence || current_user.subdistrict&.name_th %></label><label>อำเภอ<%= form.text_field :district_name, value: @plot.district_name.presence || current_user.subdistrict&.district_name_th %></label></div>
+          <p>ขอบเขตแปลงบนแผนที่ *</p><div class="crop-editor-map" data-crop-editor-map></div>
+          <div class="crop-map-actions"><button type="button" class="button-link" data-crop-draw><span class="material-symbols-outlined">draw</span>วาดขอบเขตแปลง</button><button type="button" class="button-link" data-crop-clear><span class="material-symbols-outlined">ink_eraser</span>ล้างขอบเขต</button><span data-crop-area>ยังไม่ได้วาดขอบเขต</span></div>
+          <%= hidden_field_tag "crop_plot[geometry_json]", @plot.geometry&.to_json, data: { crop_geometry: true } %>
+          <div class="crop-form-grid"><label>ละติจูด (GPS)<%= form.number_field :latitude, step: "any", data: { crop_latitude: true } %></label><label>ลองจิจูด (GPS)<%= form.number_field :longitude, step: "any", data: { crop_longitude: true } %></label></div><small>พิกัดอัตโนมัติเป็นจุดกึ่งกลางโดยประมาณของขอบเขตแปลง สามารถแก้เป็นพิกัด GPS ที่สำรวจจริงได้</small>
+          <div class="crop-area-section"><div class="crop-editor-card-heading"><span class="material-symbols-outlined" aria-hidden="true">square_foot</span><div><h2>สัดส่วนพื้นที่</h2><p>เนื้อที่ตามเอกสารสิทธิ์และการใช้พื้นที่จริง แยกจากพื้นที่ที่วัดได้บนแผนที่</p></div></div>
+            <div class="crop-measured-area">พื้นที่วัดจากแผนที่ <strong data-crop-measured-area><%= @plot.area_rai ? "#{number_with_precision(@plot.area_rai, precision: 2)} ไร่" : "ยังไม่ได้วาดแปลง" %></strong></div>
+            <div class="crop-area-fields"><% { document: ["เนื้อที่รวมตามเอกสารสิทธิ์", @plot.document_area_sqw], agricultural: ["เนื้อที่ทำเกษตรจริง", @plot.agricultural_area_sqw], unused: ["เนื้อที่รกร้างหรือไม่ถึงเกณฑ์", @plot.unused_area_sqw], water_road: ["เนื้อที่บ่อน้ำ คลอง และถนน", @plot.water_road_area_sqw] }.each do |key, (label, value)| %><% rai, ngan, wah = area_parts.call(value) %><fieldset class="crop-area-group"><legend><%= label %></legend><div><label><%= number_field_tag "crop_plot[#{key}_area][rai]", rai, min: 0, step: 1, data: (key == :document ? { crop_document_rai: true } : {}) %><span>ไร่</span></label><label><%= number_field_tag "crop_plot[#{key}_area][ngan]", ngan, min: 0, max: 3, step: 1, data: (key == :document ? { crop_document_ngan: true } : {}) %><span>งาน</span></label><label><%= number_field_tag "crop_plot[#{key}_area][wah]", wah, min: 0, max: 99.99, step: "any", data: (key == :document ? { crop_document_wah: true } : {}) %><span>ตารางวา</span></label></div></fieldset><% end %></div>
+          </div>
+        </section>
+
+        <div class="crop-editor-columns crop-editor-columns-single">
+        <section class="crop-editor-card"><div class="crop-editor-card-heading"><span class="material-symbols-outlined" aria-hidden="true">description</span><div><h2>ข้อมูลเอกสารสิทธิ์</h2><p>กรอกตามเอกสารที่มีจริง หากไม่มีเอกสารสามารถเว้นว่างได้</p></div></div>
+          <div class="crop-form-grid"><label>ประเภทเอกสารสิทธิ์<%= form.select :right_document_type, ["โฉนด", "น.ส.3 ก", "ส.ป.ก.", "อื่น ๆ"], { include_blank: "เลือกประเภท" } %></label><label>เลขที่เอกสารสิทธิ์ / เลขที่โฉนด<%= form.text_field :right_document_number %></label><label>เลขที่ดิน<%= form.text_field :land_number %></label><label>หน้าสำรวจ<%= form.text_field :survey_page_number %></label><label>ระวางที่ดิน<%= form.text_field :map_sheet_number %></label></div>
+        </section>
+
+        <section class="crop-editor-card"><div class="crop-editor-card-heading"><span class="material-symbols-outlined">person</span><div><h2>ผู้ถือครองและผู้ทำประโยชน์</h2><p>ข้อมูลส่วนบุคคลนี้แสดงเฉพาะเจ้าหน้าที่ที่มีสิทธิ์เข้าถึงข้อมูลแปลง</p></div></div>
+          <div class="crop-form-grid"><label>ชื่อ-นามสกุลเจ้าของกรรมสิทธิ์<%= form.text_field :owner_name %></label><label>เลขบัตรประชาชนเจ้าของ<%= form.text_field :owner_citizen_id, inputmode: "numeric", maxlength: 13, pattern: "[0-9]{13}" %></label><label>เบอร์ติดต่อเจ้าของ<%= form.telephone_field :owner_phone %></label><label>ผู้ทำประโยชน์<%= form.select :cultivator_type, [["เจ้าของทำเอง", "owner"], ["ผู้เช่า", "tenant"], ["ผู้ทำประโยชน์อื่น", "other"]], { include_blank: "เลือกสถานะ" }, data: { crop_cultivator_type: true } %></label><label>ชื่อ-นามสกุลผู้ทำประโยชน์<%= form.text_field :cultivator_name %></label><label>เบอร์ติดต่อผู้ทำประโยชน์<%= form.telephone_field :cultivator_phone %></label></div>
+        </section>
+        </div>
+        </div>
+
+        <div class="crop-form-step" data-crop-step-panel="1" hidden>
+        <div class="crop-editor-columns crop-editor-columns-single">
+        <section class="crop-editor-card"><div class="crop-editor-card-heading"><span class="material-symbols-outlined">agriculture</span><div><h2>กิจกรรมทางการเกษตร</h2><p>เพิ่มกิจกรรมได้หลายรายการเมื่อใช้พื้นที่แบบผสมผสาน ส่วนช่วงเพาะปลูกบันทึกในขั้นถัดไป</p></div></div><div data-crop-activity-list><% (@plot.farm_activities.presence || [{}]).each_with_index do |row, index| %><%= render "activity_fields", row: row, index: index %><% end %></div><button type="button" class="button-link" data-crop-add-activity><span class="material-symbols-outlined">add</span>เพิ่มกิจกรรม</button></section>
+
+        <section class="crop-editor-card"><div class="crop-editor-card-heading"><span class="material-symbols-outlined">warehouse</span><div><h2>โรงเรือนและสิ่งปลูกสร้าง</h2><p>ระบุแต่ละอาคารแยกกันเพื่อใช้ตรวจสอบพื้นที่สิ่งปลูกสร้าง</p></div></div><div data-crop-building-list><% (@plot.buildings.presence || [{}]).each_with_index do |row, index| %><%= render "building_fields", row: row, index: index %><% end %></div><button type="button" class="button-link" data-crop-add-building><span class="material-symbols-outlined">add</span>เพิ่มสิ่งปลูกสร้าง</button></section>
+        </div>
+        </div>
+
+        <div class="crop-form-step" data-crop-step-panel="2" hidden>
+          <section class="crop-editor-card"><div class="crop-editor-card-heading"><span class="material-symbols-outlined" aria-hidden="true">calendar_month</span><div><h2>รอบเพาะปลูก</h2><p>ขั้นตอนนี้ไม่บังคับ หากยังไม่ทราบข้อมูล สามารถข้ามและเพิ่มรอบภายหลังได้</p></div></div>
+            <% if @plot.persisted? && @plot.crop_cycles.any? %><div class="crop-existing-cycles"><strong>รอบที่บันทึกไว้แล้ว (<%= @plot.crop_cycles.size %>)</strong><% @plot.crop_cycles.each do |cycle| %><p><%= cycle["crop"] %> · <%= cycle["planted_on"] %> – <%= cycle["expected_harvest_on"] %></p><% end %></div><% end %>
+            <p class="crop-cycle-empty" data-crop-cycle-empty <%= "hidden" if @pending_crop_cycles.present? %>>ยังไม่ได้เพิ่มรอบเพาะปลูก</p>
+            <div data-crop-cycle-list><% Array(@pending_crop_cycles).each_with_index do |row, index| %><%= render "cycle_fields", row: row, index: index %><% end %></div>
+            <button type="button" class="button-link crop-add-cycle" data-crop-add-cycle><span class="material-symbols-outlined" aria-hidden="true">add</span>เพิ่มรอบเพาะปลูก</button>
+          </section>
+        </div>
+
+        <div class="crop-form-step" data-crop-step-panel="3" hidden>
+        <section class="crop-editor-card crop-evidence-card"><div class="crop-editor-card-heading"><span class="material-symbols-outlined" aria-hidden="true">photo_camera</span><div><h2>หลักฐานการสำรวจ</h2><p>แนบภาพสภาพแปลง และลงชื่อผู้ให้ข้อมูลกับเจ้าหน้าที่ผู้สำรวจ</p></div></div><label>ภาพถ่ายแปลง (สูงสุด 12 รูป)<%= form.file_field :photos, multiple: true, accept: ImageLibrary::ACCEPT %></label><% if @plot.photos.any? %><div class="crop-evidence-grid"><% @plot.photos.each do |photo| %><%= link_to photo_crop_plot_path(@plot, photo["id"]), target: "_blank", rel: "noopener noreferrer" do %><%= image_tag photo_crop_plot_path(@plot, photo["id"], variant: "thumb"), alt: photo["filename"], loading: "lazy" %><% end %><% end %></div><% end %>
+          <div class="crop-form-grid"><label>ชื่อเจ้าหน้าที่ผู้สำรวจ<%= form.text_field :surveyor_name %></label><label>วันที่ลงพื้นที่<%= form.date_field :surveyed_on %></label></div><div class="crop-signatures"><div><strong>ลายมือชื่อผู้ให้ข้อมูล</strong><canvas width="600" height="170" data-crop-signature="owner"></canvas><%= hidden_field_tag "crop_plot[owner_signature_data]", nil, data: { crop_signature_input: "owner" } %><button type="button" class="button-link" data-crop-signature-clear="owner"><span class="material-symbols-outlined">ink_eraser</span>ล้างลายเซ็น</button><% if @plot.owner_signature.present? %><%= image_tag photo_crop_plot_path(@plot, @plot.owner_signature["id"]), alt: "ลายมือชื่อผู้ให้ข้อมูลเดิม", class: "crop-existing-signature" %><% end %></div><div><strong>ลายมือชื่อเจ้าหน้าที่ผู้สำรวจ</strong><canvas width="600" height="170" data-crop-signature="surveyor"></canvas><%= hidden_field_tag "crop_plot[surveyor_signature_data]", nil, data: { crop_signature_input: "surveyor" } %><button type="button" class="button-link" data-crop-signature-clear="surveyor"><span class="material-symbols-outlined">ink_eraser</span>ล้างลายเซ็น</button><% if @plot.surveyor_signature.present? %><%= image_tag photo_crop_plot_path(@plot, @plot.surveyor_signature["id"]), alt: "ลายมือชื่อเจ้าหน้าที่เดิม", class: "crop-existing-signature" %><% end %></div></div>
+        </section>
+        <section class="crop-editor-card crop-review-card"><div class="crop-editor-card-heading"><span class="material-symbols-outlined" aria-hidden="true">fact_check</span><div><h2>ตรวจสอบก่อนบันทึก</h2><p>ตรวจข้อมูลสำคัญ หากต้องแก้ไขสามารถย้อนกลับไปขั้นก่อนหน้าได้</p></div></div><dl data-crop-review></dl></section>
+        </div>
+        <div class="crop-editor-actions"><button type="button" class="button-link" data-crop-prev hidden><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>ย้อนกลับ</button><button type="button" class="button-link primary" data-crop-next>ถัดไป<span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></button><button type="submit" class="button-link primary" data-crop-save hidden><span class="material-symbols-outlined">save</span><%= editing ? "บันทึกการแก้ไข" : "บันทึกแปลง" %></button></div>
+      <% end %>
+    </div>
+  </main>
+</div>
+<script type="application/json" id="crop-boundary-data"><%= raw json_escape(@boundary.to_json) %></script>
+<template id="crop-activity-template"><%= render "activity_fields", row: {}, index: "__INDEX__" %></template>
+<template id="crop-building-template"><%= render "building_fields", row: {}, index: "__INDEX__" %></template>
+<template id="crop-cycle-template"><%= render "cycle_fields", row: {}, index: "__INDEX__" %></template>

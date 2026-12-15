@@ -33,6 +33,13 @@ Rails.application.routes.draw do
   get "map", to: "dashboard#map", as: :map
   get "area_analysis", to: "dashboard#area_analysis", as: :area_analysis
   get "general_incidents", to: "dashboard#general_incidents", as: :general_incidents
+  resources :crop_plots, only: %i[index new create edit update destroy] do
+    member { post :crop_cycles, action: :add_crop_cycle }
+    member { patch "crop_cycles/:cycle_id", action: :update_crop_cycle, as: :crop_cycle }
+    member { get "photos/:photo_id(/:variant)", action: :photo, as: :photo, constraints: { variant: /thumb/ } }
+  end
+  get "disasters/:incident_id/crop_impact", to: "crop_impacts#show", as: :disaster_crop_impact
+  patch "disasters/:incident_id/crop_impact/:plot_id", to: "crop_impacts#update", as: :update_disaster_crop_impact
   get "disasters", to: "dashboard#disasters", as: :disasters
   get "disaster_statistics", to: "disaster_statistics#show", as: :disaster_statistics
   get "report/:token", to: "public_incident_reports#show", as: :public_incident_report

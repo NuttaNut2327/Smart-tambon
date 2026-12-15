@@ -82,6 +82,7 @@
           <div><small>ผู้รับเรื่อง</small><b><%= incident.received_by.presence || "ยังไม่มีผู้รับเรื่อง" %></b></div>
           <div><small>อัปเดตล่าสุด</small><b><%= thai_short_datetime(incident.updated_at) %></b></div>
           <div class="incident-work-actions"><% if %w[assessing in_progress].include?(incident.status) %><button type="button" class="incident-primary-action compact" data-open-incident-dialog="progress-incident-dialog">อัปเดตการทำงาน</button><% end %><% if incident.category == "disaster" && incident.status != "completed" %><%= link_to "ประเมินสถานการณ์", assessment_incident_path(incident), class: "incident-secondary-action compact" %><% end %></div>
+          <% if incident.category == "disaster" %><div class="incident-work-actions"><%= link_to disaster_crop_impact_path(incident), class: "incident-secondary-action compact" do %><span class="material-symbols-outlined">grass</span>ตรวจสอบแปลงเพาะปลูกที่ได้รับผลกระทบ<% end %></div><% end %>
         </section>
 
         <div class="incident-information-grid">
