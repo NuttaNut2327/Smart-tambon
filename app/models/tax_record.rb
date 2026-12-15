@@ -5,7 +5,7 @@ class TaxRecord
   TAX_TYPES = TaxYearSetting::TAX_TYPES
   REVIEW_STATUSES = { "pending" => "รอรับเรื่อง", "reviewing" => "กำลังตรวจสอบ", "assessed" => "ประเมินแล้ว", "rejected" => "ส่งกลับแก้ไข" }.freeze
   LAND_USES = { "agricultural" => "เกษตรกรรม", "residential" => "ที่อยู่อาศัย", "commercial" => "อื่น ๆ / พาณิชยกรรม", "vacant" => "ที่ดินว่างเปล่า" }.freeze
-  SIGN_KINDS = { "thai" => "อักษรไทยทั้งหมด", "mixed" => "มีอักษรต่างประเทศหรือภาพ", "foreign" => "ไม่มีอักษรไทย" }.freeze
+  SIGN_KINDS = { "thai" => "อักษรไทยทั้งหมด", "mixed" => "อักษรไทยปนต่างประเทศหรือภาพ", "foreign" => "ไม่มีอักษรไทย หรืออักษรไทยอยู่ใต้ตัวอักษรต่างประเทศ" }.freeze
 
   field :organization_key, type: String
   field :owner_user_id, type: Integer
@@ -26,6 +26,7 @@ class TaxRecord
   field :sign_width_cm, type: Float
   field :sign_height_cm, type: Float
   field :sign_count, type: Integer
+  field :sign_items, type: Array, default: []
   field :land_use, type: String
   field :land_area_sqw, type: Float
   field :building_area_sqm, type: Float
@@ -60,9 +61,7 @@ class TaxRecord
   validate :tax_specific_fields
 
   def effective_due_on(setting = nil)
-    original = due_on || setting&.payment_ends_on
-    extension = setting&.extended_payment_ends_on
-    [original, extension].compact.max
+    setting ? setting.effective_payment_due_on : due_on
   end
   def balance = [(assessed_amount || 0).to_d + (fine_amount || 0).to_d - (paid_amount || 0).to_d, 0.to_d].max
   def payment_status(setting = nil, today: Date.current)
@@ -72,6 +71,17 @@ class TaxRecord
     return "ชำระบางส่วน" if paid_amount.to_d.positive?
 
     "รอชำระ"
+  end
+
+  def signs
+    return sign_items if sign_items.present?
+    return [] if sign_kind.blank? && sign_width_cm.blank? && sign_height_cm.blank?
+
+    [{ "kind" => sign_kind, "width_cm" => sign_width_cm, "height_cm" => sign_height_cm }]
+  end
+
+  def estimated_sign_tax
+    TaxSignTaxCalculator.total(signs, tax_year: tax_year)
   end
 
   private
@@ -89,9 +99,15 @@ class TaxRecord
 
   def tax_specific_fields
     if tax_type == "sign"
-      errors.add(:sign_kind, "กรุณาเลือกประเภทป้าย") unless SIGN_KINDS.key?(sign_kind)
-      %i[sign_width_cm sign_height_cm sign_count].each do |key|
-        errors.add(key, "ต้องมากกว่า 0") unless self[key].to_f.positive?
+      errors.add(:sign_items, "กรุณาเพิ่มข้อมูลป้ายอย่างน้อย 1 ป้าย") if signs.empty?
+      signs.each_with_index do |item, index|
+        errors.add(:sign_items, "ป้ายที่ #{index + 1}: กรุณาเลือกประเภทป้าย") unless SIGN_KINDS.key?(item["kind"])
+        %w[width_cm height_cm].each do |key|
+          errors.add(:sign_items, "ป้ายที่ #{index + 1}: ขนาดต้องมากกว่า 0") unless item[key].to_f.positive?
+        end
+        if item["installed_on"].present? && (Date.iso8601(item["installed_on"]).year + 543 > tax_year.to_i rescue true)
+          errors.add(:sign_items, "ป้ายที่ #{index + 1}: วันที่ติดตั้งต้องไม่เกินปีภาษี")
+        end
       end
     elsif tax_type == "land"
       errors.add(:land_use, "กรุณาเลือกการใช้ประโยชน์") unless LAND_USES.key?(land_use)

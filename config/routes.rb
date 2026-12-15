@@ -197,6 +197,7 @@ Rails.application.routes.draw do
     get "photos/:photo_id(/:variant)", action: :photo, on: :member, as: :photo, constraints: { variant: /thumb/ }
   end
   resources :tax_records do
+      post :analyze_sign, on: :collection
     get "photos/:photo_id(/:variant)", action: :photo, on: :member, as: :photo, constraints: { variant: /thumb/ }
   end
   get "tax_settings/:year/:tax_type", to: "tax_year_settings#edit", as: :edit_tax_year_setting

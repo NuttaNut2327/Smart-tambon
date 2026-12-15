@@ -24,14 +24,15 @@ class TaxRecordTest < ActiveSupport::TestCase
     assert_equal "ชำระครบ", record.payment_status(setting, today: Date.new(2026, 3, 2))
   end
 
-  def test_per_record_due_date_takes_priority
+  def test_year_schedule_takes_priority_over_an_old_per_record_due_date
     record = base_record(tax_type: "land", land_use: "residential", land_area_sqw: 80,
       due_on: Date.new(2026, 4, 1))
     setting = TaxYearSetting.new(payment_ends_on: Date.new(2026, 1, 1))
-    assert_equal Date.new(2026, 4, 1), record.effective_due_on(setting)
+    assert_equal Date.new(2026, 1, 1), record.effective_due_on(setting)
+    assert_nil record.effective_due_on(TaxYearSetting.new)
   end
 
-  def test_global_extension_also_applies_to_earlier_per_record_due_date
+  def test_legacy_global_extension_applies_to_an_old_per_record_due_date
     record = base_record(tax_type: "land", land_use: "residential", land_area_sqw: 80,
       due_on: Date.new(2026, 2, 1))
     setting = TaxYearSetting.new(payment_ends_on: Date.new(2026, 1, 1),

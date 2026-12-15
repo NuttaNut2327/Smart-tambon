@@ -11,6 +11,14 @@ class TaxPhotoUploadService
     Array(params.dig(:tax_record, :photos)).compact_blank
   end
 
+  def self.sign_uploads_from(params)
+    raw = params.dig(:tax_record, :sign_photos)
+    uploads = raw.respond_to?(:to_unsafe_h) ? raw.to_unsafe_h : raw.to_h
+    uploads.filter_map do |sign_id, upload|
+      [sign_id.to_s, upload] if upload.present?
+    end
+  end
+
   def self.validate!(uploads, existing_count: 0)
     raise InvalidUpload, "แนบรูปได้ไม่เกิน #{MAX_FILES} รูปต่อรายการ" if uploads.size + existing_count > MAX_FILES
 
@@ -28,6 +36,17 @@ class TaxPhotoUploadService
     record.set(photos: Array(record.photos) + added)
   rescue StandardError
     added.each { |photo| IncidentPhotoUploadService.delete_photo(photo) }
+    raise
+  end
+
+  def self.attach_signs!(record, uploads)
+    added = []
+    uploads.each do |sign_id, upload|
+      added << IncidentPhotoUploadService.store!(prefix: "tax_records/#{record.id}", upload: upload).merge("sign_id" => sign_id)
+    end
+    record.set(photos: Array(record.photos) + added)
+  rescue StandardError
+    Array(added).each { |photo| IncidentPhotoUploadService.delete_photo(photo) }
     raise
   end
 
