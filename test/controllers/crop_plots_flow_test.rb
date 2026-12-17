@@ -96,6 +96,9 @@ class CropPlotsFlowTest < ActionDispatch::IntegrationTest
     get crop_plots_path(plot_id: plot.id)
     assert_response :success
     assert_select "[data-crop-cycle-dialog]"
+    assert_select ".crop-map-stage > [data-crop-map]", count: 1
+    assert_select ".crop-map-stage > .crop-detail-card[hidden]", count: 1
+    assert_select ".crop-map-stage [data-crop-detail-close]", count: 1
     assert_select ".crop-detail-card [data-crop-plot-actions]", count: 1
     assert_select ".crop-list-card th", text: "รหัสแปลง"
     assert_select ".crop-list-card .crop-row-link", text: plot.display_code
@@ -115,6 +118,9 @@ class CropPlotsFlowTest < ActionDispatch::IntegrationTest
     assert_equal ["ข้าวรอบ 1", "ข้าวรอบ 2"], plot.reload.crop_cycles.map { |cycle| cycle["crop"] }
     get crop_plots_path(plot_id: plot.id)
     assert_select ".crop-list-card td", text: /1 ม.ค. 2569 – 1 พ.ค. 2569/
+    get edit_crop_plot_path(plot)
+    assert_select ".crop-existing-cycles li", count: 2
+    assert_select ".crop-existing-cycle-period span", text: /1 ม.ค. 2569 – 1 พ.ค. 2569/, count: 2
   end
 
   test "plot name is optional when a parcel identifier is provided" do

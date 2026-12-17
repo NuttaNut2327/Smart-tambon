@@ -322,6 +322,7 @@ document.addEventListener('DOMContentLoaded', () => {
     stroke: new ol.style.Stroke({ color: '#d14a3f', width: 2.5 }), fill: new ol.style.Fill({ color: 'rgba(0,0,0,0)' }) }) });
   const map = createMap(indexPage.querySelector('[data-crop-map]'), [plotLayer], true);
   const detail = indexPage.querySelector('[data-crop-detail]');
+  const detailCard = indexPage.querySelector('[data-crop-detail-card]');
   const actions = indexPage.querySelector('[data-crop-plot-actions]');
   const settings = indexPage.querySelector('[data-crop-settings]');
   const settingsTrigger = settings.querySelector('[data-crop-settings-trigger]');
@@ -341,7 +342,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const plot = plots.find(item => item.id === id);
     if (!plot) return;
     selectedPlot = plot;
-    detail.closest('.crop-detail-card').classList.remove('is-empty');
+    detailCard.hidden = false;
     actions.hidden = false;
     settings.hidden = false;
     closeSettings();
@@ -351,7 +352,8 @@ document.addEventListener('DOMContentLoaded', () => {
     settings.querySelector('[data-crop-edit-link]').href = `/crop_plots/${encodeURIComponent(plot.id)}/edit`;
     deleteForm.action = `/crop_plots/${encodeURIComponent(plot.id)}`;
     const geometry = feature(plot.geometry).getGeometry();
-    map.getView().fit(geometry.getExtent(), { padding: [28, 28, 28, 28], maxZoom: 17 });
+    const mapWidth = map.getSize()?.[0] || 0;
+    map.getView().fit(geometry.getExtent(), { padding: mapWidth > 760 ? [28, Math.min(430, mapWidth * 0.42), 28, 28] : [28, 28, 28, 28], maxZoom: 17 });
     plotLayer.setStyle(item => new ol.style.Style({
       stroke: new ol.style.Stroke({ color: item.get('plotId') === id ? '#df9e27' : '#d14a3f', width: item.get('plotId') === id ? 3 : 2.5 }),
       fill: new ol.style.Fill({ color: item.get('plotId') === id ? 'rgba(223,158,39,.22)' : 'rgba(0,0,0,0)' }) }));
@@ -361,8 +363,22 @@ document.addEventListener('DOMContentLoaded', () => {
       ['ที่ตั้ง', location], ['รหัสแผนที่ภาษี', plot.parcel_id],
       ['ผู้ทำประโยชน์', plot.farmer_name], ['เบอร์ติดต่อ', plot.farmer_phone], ['แหล่งน้ำ', plot.water_source]
     ].filter(([, value]) => value);
-    detail.innerHTML = `<div class="crop-detail-header"><small>ข้อมูลแปลงเพาะปลูก</small><h2>${escapeHtml(plot.display_code)}</h2></div><div class="crop-detail-area"><small>พื้นที่จากแผนที่</small><strong>${Number(plot.area_rai).toFixed(2)} <span>ไร่</span></strong></div>${metadata.length ? `<dl>${metadata.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>` : ''}<div class="crop-cycle-section"><h3>ประวัติรอบเพาะปลูก <span>${cycles.length}</span></h3><div class="crop-cycle-list">${cycles.map(cycle => `<div class="crop-cycle"><b>${escapeHtml(cycle.crop)}</b><small>${escapeHtml(cycle.season || 'ไม่ระบุฤดู')} · ${escapeHtml(thaiDate(cycle.planted_on))} – ${escapeHtml(thaiDate(cycle.expected_harvest_on))}</small><small>${escapeHtml({ planting: 'เตรียมปลูก', growing: 'กำลังเพาะปลูก', harvested: 'เก็บเกี่ยวแล้ว' }[cycle.status] || 'ไม่ระบุสถานะ')}</small></div>`).join('') || '<p class="crop-empty-cycles">ยังไม่มีรอบเพาะปลูก</p>'}</div></div>`;
+    const cycleCards = cycles.map(cycle => {
+      const season = cycle.season?.trim() || '';
+      const seasonIcon = /ฝน/.test(season) ? 'rainy' : /ร้อน|แล้ง/.test(season) ? 'sunny' : '';
+      const icon = seasonIcon ? `<span class="material-symbols-outlined crop-season-icon ${seasonIcon === 'rainy' ? 'rainy' : 'sunny'}" title="${escapeHtml(season)}" aria-label="${escapeHtml(season)}">${seasonIcon}</span>` : '';
+      return `<div class="crop-cycle"><div class="crop-cycle-top"><strong>${escapeHtml(cycle.crop || 'ไม่ระบุชนิดพืช')}</strong><div class="crop-cycle-meta">${icon}<span class="crop-cycle-status">${escapeHtml({ planting: 'เตรียมปลูก', growing: 'กำลังเพาะปลูก', harvested: 'เก็บเกี่ยวแล้ว' }[cycle.status] || 'ไม่ระบุสถานะ')}</span></div></div><div class="crop-cycle-dates"><span class="material-symbols-outlined" aria-hidden="true">date_range</span><span>${escapeHtml(thaiDate(cycle.planted_on))} – ${escapeHtml(thaiDate(cycle.expected_harvest_on))}</span></div></div>`;
+    }).join('');
+    detail.innerHTML = `<div class="crop-detail-header"><small>ข้อมูลแปลงเพาะปลูก</small><h2>${escapeHtml(plot.display_code)}</h2></div><div class="crop-detail-area"><small>พื้นที่จากแผนที่</small><strong>${Number(plot.area_rai).toFixed(2)} <span>ไร่</span></strong></div>${metadata.length ? `<dl>${metadata.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>` : ''}<div class="crop-cycle-section"><h3>ประวัติรอบเพาะปลูก <span>${cycles.length}</span></h3><div class="crop-cycle-list">${cycleCards || '<p class="crop-empty-cycles">ยังไม่มีรอบเพาะปลูก</p>'}</div></div>`;
   };
+  detailCard.querySelector('[data-crop-detail-close]').addEventListener('click', () => {
+    detailCard.hidden = true;
+    settings.hidden = true;
+    closeSettings();
+    selectedPlot = undefined;
+    indexPage.querySelectorAll('[data-crop-row]').forEach(row => row.classList.remove('is-selected'));
+    plotLayer.setStyle(new ol.style.Style({ stroke: new ol.style.Stroke({ color: '#d14a3f', width: 2.5 }), fill: new ol.style.Fill({ color: 'rgba(0,0,0,0)' }) }));
+  });
   indexPage.querySelectorAll('[data-crop-select]').forEach(button => button.addEventListener('click', () => select(button.dataset.cropSelect)));
   map.on('singleclick', event => { const item = map.forEachFeatureAtPixel(event.pixel, found => found); if (item?.get('plotId')) select(item.get('plotId')); });
   actions.querySelector('[data-crop-cycle-open]').addEventListener('click', () => {

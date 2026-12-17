@@ -50,7 +50,16 @@
 
         <div class="crop-form-step" data-crop-step-panel="2" hidden>
           <section class="crop-editor-card"><div class="crop-editor-card-heading"><span class="material-symbols-outlined" aria-hidden="true">calendar_month</span><div><h2>รอบเพาะปลูก</h2><p>ขั้นตอนนี้ไม่บังคับ หากยังไม่ทราบข้อมูล สามารถข้ามและเพิ่มรอบภายหลังได้</p></div></div>
-            <% if @plot.persisted? && @plot.crop_cycles.any? %><div class="crop-existing-cycles"><strong>รอบที่บันทึกไว้แล้ว (<%= @plot.crop_cycles.size %>)</strong><% @plot.crop_cycles.each do |cycle| %><p><%= cycle["crop"] %> · <%= cycle["planted_on"] %> – <%= cycle["expected_harvest_on"] %></p><% end %></div><% end %>
+            <% if @plot.persisted? && @plot.crop_cycles.any? %>
+              <div class="crop-existing-cycles">
+                <div class="crop-existing-cycles-heading"><strong>รอบที่บันทึกไว้แล้ว</strong><span><%= @plot.crop_cycles.size %> รอบ</span></div>
+                <ul>
+                  <% @plot.crop_cycles.sort_by { |cycle| cycle["planted_on"].to_s }.reverse_each do |cycle| %>
+                    <li><div><strong><%= cycle["crop"].presence || "ไม่ระบุชนิดพืช" %></strong><small><%= cycle["season"].presence || "ไม่ระบุฤดูปลูก" %></small></div><div class="crop-existing-cycle-period"><small>ช่วงเพาะปลูก</small><span><%= crop_cycle_date(cycle["planted_on"]) %> – <%= crop_cycle_date(cycle["expected_harvest_on"]) %></span></div><span class="crop-existing-cycle-status"><%= CropPlot::STATUSES[cycle["status"]] || "ไม่ระบุสถานะ" %></span></li>
+                  <% end %>
+                </ul>
+              </div>
+            <% end %>
             <p class="crop-cycle-empty" data-crop-cycle-empty <%= "hidden" if @pending_crop_cycles.present? %>>ยังไม่ได้เพิ่มรอบเพาะปลูก</p>
             <div data-crop-cycle-list><% Array(@pending_crop_cycles).each_with_index do |row, index| %><%= render "cycle_fields", row: row, index: index %><% end %></div>
             <button type="button" class="button-link crop-add-cycle" data-crop-add-cycle><span class="material-symbols-outlined" aria-hidden="true">add</span>เพิ่มรอบเพาะปลูก</button>
