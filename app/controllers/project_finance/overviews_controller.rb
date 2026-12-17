@@ -10,7 +10,8 @@ module ProjectFinance
       return if system_admin_hint?
 
       @mode = MODES.include?(params[:mode]) ? params[:mode] : "planned"
-      @years = (FiscalYearBudget.years_for(organization_key) | [Project.current_fiscal_year]).sort.reverse
+      @years = (FiscalYearBudget.years_for(organization_key) | [Project.current_fiscal_year, fiscal_year]).sort.reverse
+      @can_start = can_start_year?
       @budget = FiscalYearBudget.for_organization(organization_key, fiscal_year)
       if @budget
         @compare_years = FiscalYearBudget.years_for(organization_key) - [fiscal_year]
@@ -18,7 +19,6 @@ module ProjectFinance
         @summary = FiscalYearBudgetSummary.new(@budget, compare: compare_budget)
       else
         @compare_years = []
-        @can_start = can_start_year?
       end
     end
 

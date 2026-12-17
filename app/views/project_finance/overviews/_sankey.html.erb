@@ -1,5 +1,6 @@
 <section class="users-card finance-sankey" aria-labelledby="finance-sankey-title">
   <h2 id="finance-sankey-title">ที่มาและการใช้เงิน</h2>
+  <p class="finance-sankey-description">ดูเส้นทางรายรับไปยังหมวดรายจ่าย โดยความกว้างของเส้นแสดงสัดส่วนจำนวนเงิน</p>
   <% if sankey.empty? %>
     <p class="sankey-empty">ยังไม่มีตัวเลขสำหรับแผนภาพ</p>
   <% else %>
@@ -8,7 +9,7 @@
     <% total = labels.fetch("total") %>
     <% summary_label = "แผนภาพที่มาและการใช้เงิน: รายรับ #{finance_amount(sankey.revenue_total)} บาท รายจ่าย #{finance_amount(sankey.expense_total)} บาท " +
          (sankey.deficit.positive? ? "รายจ่ายเกินรายรับ #{finance_amount(sankey.deficit)} บาท" : "คงเหลือ #{finance_amount(sankey.balance)} บาท") %>
-    <svg class="sankey" viewBox="0 0 <%= sankey.width %> <%= sankey.height %>" width="100%" role="img" aria-label="<%= summary_label %>" xmlns="http://www.w3.org/2000/svg">
+    <div class="finance-sankey-chart"><svg class="sankey" viewBox="0 0 <%= sankey.width %> <%= sankey.height %>" width="100%" role="img" aria-label="<%= summary_label %>" xmlns="http://www.w3.org/2000/svg">
       <g class="sankey-links">
         <% sankey.links.each do |link| %>
           <% kind = link.to == "total" ? "revenue" : (link.to == "balance" ? "balance" : "expense") %>
@@ -34,6 +35,6 @@
           <text class="sankey-label" x="<%= (labels[key].x + w + 6).to_f.round(2) %>" y="<%= y.to_f.round(2) %>" text-anchor="start" dominant-baseline="middle"><%= labels[key].label %> <tspan class="sankey-amount"><%= finance_short_amount(labels[key].amount) %></tspan></text>
         <% end %>
       </g>
-    </svg>
+    </svg></div>
   <% end %>
 </section>

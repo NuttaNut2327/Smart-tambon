@@ -208,6 +208,7 @@ Rails.application.routes.draw do
   end
   scope "projects/finance", module: :project_finance, as: :project_finance do
     get "", to: "overviews#show", as: :overview
+    get "new", to: "budgets#new", as: :new_budget
     constraints fiscal_year: /\d{4}/ do
       get ":fiscal_year/edit", to: "budgets#edit", as: :edit_budget
       patch ":fiscal_year", to: "budgets#update", as: :budget

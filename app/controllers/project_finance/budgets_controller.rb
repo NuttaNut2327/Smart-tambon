@@ -1,6 +1,10 @@
 module ProjectFinance
   # Entry page for one fiscal year: original budget, quarterly actuals, period workflow and amendments.
   class BudgetsController < BaseController
+    def new
+      redirect_to project_finance_edit_budget_path(fiscal_year)
+    end
+
     def edit
       load_budget!(persist: true)
       prepare_entry_page

@@ -4,7 +4,7 @@
   <div class="budget-chart-head">
     <div>
       <h2 id="budget-chart-title">การใช้งบประมาณรายปี</h2>
-      <p>แยกตามผลการอนุมัติ · กดแท่งเพื่อดูรายการโครงการของปีนั้น</p>
+      <p>ยอดงบประมาณแยกตามผลการอนุมัติของแต่ละปี · กดแท่งเพื่อกรองรายการโครงการ</p>
     </div>
     <div class="budget-chart-toggle" role="group" aria-label="เลือกหน่วยที่แสดง">
       <% metrics.each do |metric, label| %><button type="button" data-budget-metric="<%= metric %>" aria-pressed="<%= metric == :budget %>"><%= label %></button><% end %>
@@ -45,17 +45,6 @@
       </div>
       <div class="budget-chart-tooltip" data-budget-tooltip hidden></div>
     </div>
-    <details class="budget-chart-table">
-      <summary>ดูข้อมูลแบบตาราง</summary>
-      <div class="users-table-wrap"><table class="users-table">
-        <thead><tr><th>ปีงบประมาณ</th><% Project::APPROVAL_STATUSES.each_value do |label| %><th class="numeric"><%= label %> (บาท)</th><% end %><th class="numeric">รวม (บาท)</th><th class="numeric">จำนวนโครงการ</th></tr></thead>
-        <tbody>
-          <% summary.years.reverse_each do |year| %>
-            <tr><td><%= year.fiscal_year %></td><% Project::APPROVAL_STATUSES.each_key do |key| %><td class="numeric"><%= number_with_precision(year.segments[key][:budget], precision: 2, delimiter: ",") %><small><%= year.segments[key][:count] %> โครงการ</small></td><% end %><td class="numeric"><b><%= number_with_precision(year.total(:budget), precision: 2, delimiter: ",") %></b></td><td class="numeric"><%= year.total(:count) %></td></tr>
-          <% end %>
-        </tbody>
-      </table></div>
-    </details>
   <% end %>
 </section>
 <script>
@@ -77,9 +66,12 @@
       tooltip.innerHTML = `<strong>ปีงบประมาณ ${data.year}</strong>${data.segments.slice().reverse().map(segment => `<div><i class="budget-swatch ${segment.key}"></i><span>${segment.label}</span><b>${value(segment)}</b></div>`).join("")}<div class="total"><span>รวม</span><b>${value(data)}</b></div>`;
       tooltip.hidden = false;
       const plotRect = plot.getBoundingClientRect(), columnRect = column.getBoundingClientRect();
-      // Sit beside the bar rather than over it; flip to the left near the right edge.
+      // Keep the details inside the plot even when neither side of the bar has enough room.
       const right = columnRect.right - plotRect.left + 8;
-      tooltip.style.left = `${right + tooltip.offsetWidth <= plotRect.width ? right : columnRect.left - plotRect.left - tooltip.offsetWidth - 8}px`;
+      const left = columnRect.left - plotRect.left - tooltip.offsetWidth - 8;
+      const centered = columnRect.left - plotRect.left + columnRect.width / 2 - tooltip.offsetWidth / 2;
+      const preferred = right + tooltip.offsetWidth <= plotRect.width - 8 ? right : left >= 8 ? left : centered;
+      tooltip.style.left = `${Math.max(8, Math.min(preferred, plotRect.width - tooltip.offsetWidth - 8))}px`;
     };
     chart.querySelectorAll(".budget-chart-column").forEach(column => {
       column.addEventListener("mouseenter", () => show(column));

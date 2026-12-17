@@ -14,7 +14,7 @@ class ProjectFinanceOverviewTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select ".finance-card", minimum: 4
     assert_select "td", text: "งบกลาง"
-    assert_match "ข้อมูลจ่ายจริงถึง Q1", response.body
+    assert_select ".finance-note", text: /ข้อมูลจ่ายจริงถึง\s+Q1/
     assert_match "ยังไม่อนุมัติ", response.body
   end
 
@@ -54,6 +54,24 @@ class ProjectFinanceOverviewTest < ActionDispatch::IntegrationTest
     get project_finance_overview_path(fiscal_year: 2571)
     assert_response :success
     assert_select "a[href=?]", project_finance_edit_budget_path(2571), text: /เริ่มกรอกปีงบ 2571/
+  end
+
+  test "year dropdown includes selected empty year and new year opens its entry page" do
+    seed_year(2569, planned: { "central" => 100 })
+    sign_in @users[:staff]
+    get project_finance_overview_path(fiscal_year: 2572)
+
+    assert_response :success
+    assert_select "form.finance-year-form select[name='fiscal_year'] option[value='2572'][selected]"
+    assert_select "form.finance-year-form select[name='fiscal_year'] option[value='2569']"
+    assert_select "form.finance-new-year-form[action='#{project_finance_new_budget_path}'] input[name='fiscal_year'][type='number']"
+
+    get project_finance_new_budget_path(fiscal_year: 2572)
+    assert_redirected_to project_finance_edit_budget_path(2572)
+    follow_redirect!
+    assert_response :success
+    assert_select "h1", text: /2572/
+    assert FiscalYearBudget.real_for(@users[:staff].organization_key, 2572)
   end
 
   test "investment row links to projects tab filtered by year" do
@@ -131,7 +149,7 @@ class ProjectFinanceOverviewTest < ActionDispatch::IntegrationTest
     travel_to Date.new(2027, 1, 15) do
       get project_finance_overview_path(fiscal_year: 2570)
     end
-    assert_select "th", text: "เบิกจ่ายช้า"
+    assert_select "td", text: /เบิกจ่ายช้า/
     assert_select "tr", text: /งบลงทุน.*เบิกจ่ายช้า/m do |rows|
       assert_equal 1, rows.size
     end
