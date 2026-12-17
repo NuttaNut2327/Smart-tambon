@@ -103,7 +103,6 @@
     const maskSource = new ol.source.Vector();
     const maskLayer = new ol.layer.Vector({ source: maskSource, style: new ol.style.Style({ fill: new ol.style.Fill({ color: "rgba(44, 57, 48, 0.58)" }) }) });
     const boundaryLayer = new ol.layer.Vector({ source: boundarySource, style: new ol.style.Style({ stroke: new ol.style.Stroke({ color: "#567f6d", width: 3 }), fill: new ol.style.Fill({ color: "rgba(0, 0, 0, 0)" }) }) });
-    const markerLayer = new ol.layer.Vector({ source: new ol.source.Vector({ features: [marker] }), style: window.SmartTambonProjects?.markerStyle("planned") });
     const markerLayer = new ol.layer.Vector({ source: new ol.source.Vector({ features: [marker] }), style: window.SmartTambonProjects?.markerStyle("planned"), zIndex: 10 });
     const map = new ol.Map({
       target: mapElement,
@@ -125,19 +124,19 @@
         const outside = ol.geom.Polygon.fromExtent(ol.proj.get("EPSG:3857").getExtent());
         polygons.forEach(polygon => outside.appendLinearRing(new ol.geom.LinearRing(polygon.getCoordinates()[0])));
         maskSource.addFeature(new ol.Feature(outside));
-        map.getView().fit(boundarySource.getExtent(), { padding: [28, 28, 28, 28], maxZoom: 15, duration: 250 });
+        if (!(latInput.value && lonInput.value)) map.getView().fit(boundarySource.getExtent(), { padding: [28, 28, 28, 28], maxZoom: 15, duration: 250 });
       })
       .catch(error => console.warn("Project map boundary unavailable:", error));
-    const accessArea = window.SmartTambonLocation?.attachAccessArea(map, {
-      fit: !(latInput.value && lonInput.value),
-      onReady: controller => window.SmartTambonLocation?.attachImportantPlaces(map, { isInside: coordinate => controller.isInside(coordinate) })
-    });
+    const isInsideAccessArea = coordinate => {
+      const boundaries = boundarySource.getFeatures();
+      return boundaries.length === 0 || boundaries.some(feature => feature.getGeometry()?.intersectsCoordinate(coordinate));
+    };
     const syncMarker = () => {
       const lat = parseFloat(latInput.value), lon = parseFloat(lonInput.value);
       marker.setGeometry(Number.isFinite(lat) && Number.isFinite(lon) ? new ol.geom.Point(ol.proj.fromLonLat([lon, lat])) : undefined);
     };
     map.on("singleclick", event => {
-      if (accessArea && !accessArea.isInside(event.coordinate)) return;
+      if (!isInsideAccessArea(event.coordinate)) return;
       const [lon, lat] = ol.proj.toLonLat(event.coordinate);
       latInput.value = lat.toFixed(6);
       lonInput.value = lon.toFixed(6);
@@ -149,7 +148,7 @@
     }));
     window.SmartTambonLocation?.attachSearch(map, {
       onSelect: (lon, lat, result) => {
-        if (accessArea && !accessArea.isInside(ol.proj.fromLonLat([lon, lat]))) return;
+        if (!isInsideAccessArea(ol.proj.fromLonLat([lon, lat]))) return;
         latInput.value = lat.toFixed(6);
         lonInput.value = lon.toFixed(6);
         syncMarker();
