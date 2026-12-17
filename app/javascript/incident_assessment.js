@@ -41,6 +41,19 @@ document.addEventListener("DOMContentLoaded", () => {
   const simulationGridSource = new ol.source.Vector();
   const isCityMap = page.dataset.cityMap === "true";
   const isPlanningMode = page.dataset.planningMode === "true";
+  const savedLayerChoices = (() => {
+    try { return JSON.parse(page.querySelector("[data-map-layer-preferences]")?.textContent || "{}"); }
+    catch (_error) { return {}; }
+  })();
+  if (isCityMap && !isPlanningMode) {
+    page.querySelector("[data-layer-panel]")?.querySelectorAll('input[type="checkbox"]').forEach((input) => {
+      const key = input.dataset.layerToggle ? `layer:${input.dataset.layerToggle}`
+        : input.dataset.cityDatasetToggle ? `dataset:${input.dataset.cityDatasetToggle}`
+        : input.dataset.cityIncidentStatus ? `incident-status:${input.dataset.cityIncidentStatus}`
+        : input.dataset.cityIncidentToggle ? `incident-source:${input.dataset.cityIncidentToggle}` : null;
+      if (key && Object.prototype.hasOwnProperty.call(savedLayerChoices, key)) input.checked = savedLayerChoices[key] === true;
+    });
+  }
   const embeddedBoundaryData = (() => {
     try {
       const value = page.querySelector("[data-assessment-boundary]")?.textContent?.trim();
@@ -67,6 +80,9 @@ document.addEventListener("DOMContentLoaded", () => {
   })();
   const incidentSourceNames = [...new Set(cityIncidents.map((incident) => incident.source || "ไม่ระบุแหล่งที่มา"))];
   const hiddenIncidentSources = new Set();
+  page.querySelectorAll("[data-city-incident-toggle]").forEach((input) => {
+    if (!input.checked) hiddenIncidentSources.add(input.dataset.cityIncidentToggle);
+  });
   const placeConfig = {
     government: { color: "#2563a6", icon: "account_balance" }, education: { color: "#d49a18", icon: "school" },
     health: { color: "#d6455d", icon: "heart_plus" }, culture: { color: "#7b57a6", icon: "folded_hands" },
@@ -98,6 +114,7 @@ document.addEventListener("DOMContentLoaded", () => {
         text: new ol.style.Text({ text: icon, font: '18px "Material Symbols Outlined"', fill: new ol.style.Fill({ color: "#fff" }), offsetY: -25 })
       });
     } });
+    layer.setVisible(input.checked);
     return [input.dataset.cityDatasetToggle, { input, source, layer, color }];
   }));
   const placeStyleCache = {};
@@ -194,6 +211,11 @@ document.addEventListener("DOMContentLoaded", () => {
   const cctvSource = new ol.source.Vector();
   const activitySource = new ol.source.Vector();
   const activityLayer = new ol.layer.Vector({ source: activitySource, zIndex: 26, style: (feature) => window.SmartTambonActivities?.markerStyle(feature.get("activity"), () => activityLayer.changed()) });
+  const cropPlotSource = new ol.source.Vector();
+  const cropPlotLayer = new ol.layer.Vector({ source: cropPlotSource, zIndex: 18, visible: page.querySelector('[data-layer-toggle="crop-plots"]')?.checked === true, style: new ol.style.Style({
+    stroke: new ol.style.Stroke({ color: "#d14a3f", width: 2.5 }),
+    fill: new ol.style.Fill({ color: "rgba(209,74,63,.12)" })
+  }) });
   const hotspotSource = new ol.source.Vector();
   const hotspotLayer = new ol.layer.Vector({ source: hotspotSource, zIndex: 24, style: (feature) => window.SmartTambonHotspots?.markerStyle(feature.get("fireHotspot")) });
   const cctvLayer = new ol.layer.Vector({ source: cctvSource, zIndex: 25, style: (feature) => window.SmartTambonCctv?.markerStyle(feature.get("cctvCamera")?.status) });
@@ -224,7 +246,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const managedViewExtent = embeddedBoundaryGeometry
     ? ol.extent.buffer(embeddedBoundaryGeometry.getExtent(), Math.max(ol.extent.getWidth(embeddedBoundaryGeometry.getExtent()), ol.extent.getHeight(embeddedBoundaryGeometry.getExtent())) * 0.2)
     : ol.proj.get("EPSG:3857").getExtent();
-  const map = new ol.Map({ target: mapElement, layers: [roadLayer, satelliteLayer, maskLayer, boundaryLayer, villageBoundaryLayer, placesLayer, waterLayer, hotspotLayer, cctvLayer, activityLayer, ...importedDatasetLayers.values()].map((entry) => entry.layer || entry).concat([cityIncidentLayer, selectionLayer, simulationGridLayer, simulationPointLayer, incidentLayer]), view: new ol.View({ center: initialMapCenter, zoom: initialMapZoom, minZoom: 5, maxZoom: 18, extent: managedViewExtent }), controls: [] });
+  const map = new ol.Map({ target: mapElement, layers: [roadLayer, satelliteLayer, maskLayer, boundaryLayer, villageBoundaryLayer, placesLayer, waterLayer, cropPlotLayer, hotspotLayer, cctvLayer, activityLayer, ...importedDatasetLayers.values()].map((entry) => entry.layer || entry).concat([cityIncidentLayer, selectionLayer, simulationGridLayer, simulationPointLayer, incidentLayer]), view: new ol.View({ center: initialMapCenter, zoom: initialMapZoom, minZoom: 5, maxZoom: 18, extent: managedViewExtent }), controls: [] });
   window.smartCityAssessmentMap = map;
   let active2dBasemap = "road";
   const show2dBasemap = (mode = active2dBasemap) => {
@@ -373,6 +395,26 @@ document.addEventListener("DOMContentLoaded", () => {
     contact.textContent = properties.phone ? `โทร. ${properties.phone}` : ""; contact.hidden = !contact.textContent;
     const link = placeDetail.querySelector("[data-place-detail-link]");
     link.removeAttribute("href"); link.textContent = ""; link.hidden = true;
+    placeDetail.hidden = false;
+  };
+  const showCropPlotDetail = (plot) => {
+    if (!placeDetail || !plot) return;
+    const icon = placeDetail.querySelector("[data-place-detail-icon]");
+    icon.textContent = "potted_plant";
+    icon.style.backgroundColor = "#d14a3f";
+    placeDetail.querySelector("[data-place-detail-category]").textContent = "พื้นที่เพาะปลูก";
+    placeDetail.querySelector("[data-place-detail-name]").textContent = plot.code || "แปลงเพาะปลูก";
+    const address = placeDetail.querySelector("[data-place-detail-address]");
+    address.textContent = [plot.village, plot.area_rai != null ? `พื้นที่ ${Number(plot.area_rai).toLocaleString("th-TH", { maximumFractionDigits: 2 })} ไร่` : null].filter(Boolean).join(" · ");
+    address.hidden = !address.textContent;
+    const contact = placeDetail.querySelector("[data-place-detail-contact]");
+    contact.textContent = plot.crop ? `พืชรอบล่าสุด: ${plot.crop}` : "";
+    contact.hidden = !contact.textContent;
+    const link = placeDetail.querySelector("[data-place-detail-link]");
+    link.href = `/crop_plots?plot_id=${encodeURIComponent(plot.id)}`;
+    link.textContent = "ดูในทะเบียนเพาะปลูก";
+    link.removeAttribute("target");
+    link.hidden = false;
     placeDetail.hidden = false;
   };
   function updateIncidentStatusCounts() {
@@ -979,6 +1021,27 @@ document.addEventListener("DOMContentLoaded", () => {
   const layerPanel = layerMenu?.querySelector("[data-layer-panel]");
   const layerButton = layerMenu?.querySelector("[data-layer-panel-toggle]");
   const layerCount = layerMenu?.querySelector("[data-layer-count]");
+  const layerChoiceKey = (input) => {
+    if (input.dataset.layerToggle) return `layer:${input.dataset.layerToggle}`;
+    if (input.dataset.cityDatasetToggle) return `dataset:${input.dataset.cityDatasetToggle}`;
+    if (input.dataset.cityIncidentStatus) return `incident-status:${input.dataset.cityIncidentStatus}`;
+    if (input.dataset.cityIncidentToggle) return `incident-source:${input.dataset.cityIncidentToggle}`;
+    return null;
+  };
+  if (isCityMap && !isPlanningMode) {
+    layerPanel?.addEventListener("change", (event) => {
+      if (!event.isTrusted || !event.target.matches('input[type="checkbox"]')) return;
+      const key = layerChoiceKey(event.target);
+      if (!key) return;
+      const enabled = event.target.checked;
+      fetch("/map_layer_preference", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]')?.content || "" },
+        body: JSON.stringify({ key, enabled })
+      }).then((response) => { if (!response.ok) throw new Error(response.status); })
+        .catch((error) => console.warn("Unable to save map layer preference", error));
+    });
+  }
   const layerStorageKey = "smart-tambon:city-map-layer-panel";
   const setLayerPanel = (open, remember = true) => {
     if (!layerPanel) return;
@@ -1002,7 +1065,7 @@ document.addEventListener("DOMContentLoaded", () => {
   setTimeout(() => page.querySelectorAll("[data-layer-toggle]").forEach((input) => { if (!input.checked) input.dispatchEvent(new Event("change")); }));
   if (window.SMART_TAMBON_MAP_DEFAULTS?.basemap === "satellite") setTimeout(() => page.querySelector('[data-basemap="satellite"]')?.click());
   page.querySelectorAll("[data-layer-toggle]").forEach((input) => input.addEventListener("change", () => {
-    ({ boundary: boundaryLayer, "village-boundaries": villageBoundaryLayer, places: placesLayer, water: waterLayer, hotspots: hotspotLayer, cctv: cctvLayer, activities: activityLayer }[input.dataset.layerToggle]).setVisible(input.checked);
+    ({ boundary: boundaryLayer, "village-boundaries": villageBoundaryLayer, places: placesLayer, water: waterLayer, "crop-plots": cropPlotLayer, hotspots: hotspotLayer, cctv: cctvLayer, activities: activityLayer }[input.dataset.layerToggle]).setVisible(input.checked);
     if (input.checked) ensureLayerData(input.dataset.layerToggle);
     if (input.dataset.layerToggle === "hotspots" && !input.checked) hotspotPopup.setPosition(undefined);
     if (input.dataset.layerToggle === "boundary" && cesiumBoundary) cesiumBoundary.show = input.checked;
@@ -1091,6 +1154,21 @@ document.addEventListener("DOMContentLoaded", () => {
     feature.set("activity", activity);
     activitySource.addFeature(feature);
   })).catch((error) => console.warn("Unable to load activities", error));
+  lazyLayerLoaders["crop-plots"] = () => fetch("/api/crop_plots", { headers: { Accept: "application/json" } })
+    .then((response) => { if (!response.ok) throw new Error(response.status); return response.json(); })
+    .then((payload) => {
+      const features = new ol.format.GeoJSON().readFeatures(payload, { featureProjection: "EPSG:3857" });
+      features.forEach((feature) => feature.set("cropPlot", feature.getProperties()));
+      cropPlotSource.clear();
+      cropPlotSource.addFeatures(features);
+      const count = page.querySelector("[data-crop-plot-layer-count]");
+      if (count) count.textContent = `(${features.length.toLocaleString("th-TH")})`;
+    }).catch((error) => {
+      loadedLayers.delete("crop-plots");
+      const count = page.querySelector("[data-crop-plot-layer-count]");
+      if (count) count.textContent = "โหลดไม่สำเร็จ";
+      console.warn("Unable to load crop plots", error);
+    });
   lazyLayerLoaders.cctv = () => fetch("/api/cctv_cameras", { headers: { Accept: "application/json" } }).then((response) => response.ok ? response.json() : []).then((cameras) => {
     cameras.filter((camera) => Number.isFinite(Number(camera.longitude)) && Number.isFinite(Number(camera.latitude))).forEach((camera) => {
       const feature = new ol.Feature(new ol.geom.Point(ol.proj.fromLonLat([Number(camera.longitude), Number(camera.latitude)])));
@@ -1151,6 +1229,8 @@ document.addEventListener("DOMContentLoaded", () => {
     if (activityFeature) { showActivityDetail(activityFeature.get("activity")); return; }
     const incidentFeature = map.forEachFeatureAtPixel(event.pixel, (candidate) => candidate.get("cityIncident") ? candidate : null);
     if (incidentFeature) { showIncidentDetail(incidentFeature.get("cityIncident")); return; }
+    const cropPlotFeature = map.forEachFeatureAtPixel(event.pixel, (candidate) => candidate.get("cropPlot") ? candidate : null);
+    if (cropPlotFeature) { showCropPlotDetail(cropPlotFeature.get("cropPlot")); return; }
     const datasetFeature = map.forEachFeatureAtPixel(event.pixel, (candidate) => candidate.get("importedDataset") ? candidate : null);
     if (datasetFeature) { showImportedDatasetDetail(datasetFeature.get("importedDataset")); return; }
     const placeFeature = map.forEachFeatureAtPixel(event.pixel, (candidate, layer) => layer === placesLayer ? candidate : null);
@@ -1310,7 +1390,7 @@ document.addEventListener("DOMContentLoaded", () => {
     loadImportedDatasets();
     loadSavedImportantPlaces();
     ["government", "education", "health", "culture", "tourism", "transport", "service", "emergency"].forEach((category, index) => window.setTimeout(() => loadAssessmentPlaces(category), 150 + index * 180));
-    ["activities", "cctv", "hotspots", "water"].forEach((key) => { if (layerToggledOn(key)) ensureLayerData(key); });
+    ["activities", "cctv", "hotspots", "water", "crop-plots"].forEach((key) => { if (layerToggledOn(key)) ensureLayerData(key); });
   };
   assessmentBoundaryReady.finally(startDeferredLoads);
   map.once("rendercomplete", startDeferredLoads);

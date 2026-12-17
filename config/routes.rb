@@ -24,6 +24,7 @@ Rails.application.routes.draw do
   resource :impersonation, only: :destroy
   resources :users, except: :show
   resource :my_access_area, only: :update
+  resource :map_layer_preference, only: :update
   resource :data_layers, only: :show
   resources :library_images, path: "image_library", only: %i[index create update destroy]
   get "image_library/:id/file(/:variant)", to: "library_images#show", as: :library_image_file, constraints: { variant: /thumb/ }
@@ -257,6 +258,7 @@ Rails.application.routes.draw do
     resources :cctv_cameras, only: :index
     resources :activities, only: :index
     resources :projects, only: :index
+    resources :crop_plots, only: :index
     resources :disaster_events, only: :index do
       get :statistics, on: :collection
       get :outlook, on: :collection

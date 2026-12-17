@@ -14,9 +14,46 @@ class CropPlotsFlowTest < ActionDispatch::IntegrationTest
 
   teardown do
     CropPlot.delete_all
+    MapLayerPreference.where(user_id: @user.id).delete_all if @user
     LibraryImage.delete_all
     restore_object_store
     @user&.destroy
+  end
+
+  test "city map layer choice is saved for the signed-in user" do
+    patch map_layer_preference_path, params: { key: "layer:crop-plots", enabled: true }
+    assert_response :no_content
+
+    get situation_assessment_path
+    assert_response :success
+    assert_select "[data-map-layer-preferences]", text: /layer:crop-plots/
+    assert_equal true, MapLayerPreference.for(@user).layers["layer:crop-plots"]
+
+    patch map_layer_preference_path, params: { key: "layer:crop-plots", enabled: false }
+    assert_response :no_content
+    assert_equal false, MapLayerPreference.for(@user).reload.layers["layer:crop-plots"]
+  end
+
+  test "city map exposes crop plots as a toggleable layer" do
+    plot = CropPlot.create!(organization_key: @user.organization_key, owner_user_id: @user.id,
+      name: "แปลงทดสอบ", geometry: { "type" => "Polygon", "coordinates" =>
+        [[[100, 13], [100.001, 13], [100.001, 13.001], [100, 13.001], [100, 13]]] },
+      area_rai: 1.5, village: "หมู่ 1")
+
+    get root_path
+    assert_response :success
+    assert_select "[data-crop-plot-layer-toggle]", count: 1
+
+    get situation_assessment_path
+    assert_response :success
+    assert_select '[data-layer-toggle="crop-plots"]', count: 1
+
+    get api_crop_plots_path
+    assert_response :success
+    body = JSON.parse(response.body)
+    assert_equal "FeatureCollection", body["type"]
+    assert_equal [plot.id.to_s], body["features"].map { |feature| feature.dig("properties", "id") }
+    assert_equal "Polygon", body["features"].first.dig("geometry", "type")
   end
 
   test "new plot page renders the satellite map form and saves structured plot data" do
