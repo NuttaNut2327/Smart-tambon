@@ -8,6 +8,7 @@
   --theme-border: #e2dac8;
   --theme-muted: #806f5f;
   --theme-accent: #967326;
+  --theme-danger: #b42318;
   --nav: var(--theme-primary);
   --nav2: var(--theme-primary);
   --accent: var(--theme-secondary);
