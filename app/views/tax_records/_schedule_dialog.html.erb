@@ -1,0 +1,68 @@
+<% field_labels = { "filing_starts_on" => "เริ่มรับแบบ", "filing_ends_on" => "สิ้นสุดรับแบบ", "extended_filing_ends_on" => "ขยายเวลารับแบบ", "assessment_starts_on" => "เริ่มประเมิน", "assessment_ends_on" => "สิ้นสุดประเมิน", "extended_assessment_ends_on" => "ขยายเวลาประเมิน", "payment_starts_on" => "เริ่มรับชำระ", "payment_ends_on" => "กำหนดชำระ", "extended_payment_ends_on" => "ขยายเวลาชำระ", "notes" => "หมายเหตุ" } %>
+<% original_setting = @settings[@type] %>
+<% original_dates = { filing_starts_on: original_setting&.filing_starts_on, filing_ends_on: original_setting&.effective_filing_ends_on, assessment_starts_on: original_setting&.assessment_starts_on, assessment_ends_on: original_setting&.effective_assessment_ends_on, payment_starts_on: original_setting&.payment_starts_on, payment_ends_on: original_setting&.effective_payment_due_on }.transform_values { |value| value&.iso8601.to_s } %>
+<dialog class="tax-schedule-dialog" data-tax-schedule-dialog data-auto-open="<%= params[:schedule] == 'edit' || flash[:tax_schedule_errors].present? %>">
+  <div class="tax-dialog-heading">
+    <div><p class="page-kicker"><%= TaxRecord::TAX_TYPES[@type] %> · ปี <%= @year %></p><h2>กำหนดการจัดเก็บ</h2></div>
+    <button type="button" class="tax-dialog-close" data-tax-schedule-close aria-label="ปิด"><span class="material-symbols-outlined">close</span></button>
+  </div>
+  <nav class="tax-dialog-tabs" aria-label="ข้อมูลกำหนดการ">
+    <% if current_user.subdistrict_admin? || current_user.system_admin? %><button type="button" data-tax-schedule-tab="edit" class="active"><%= @schedule_configured ? "แก้ไขกำหนดการ" : "สร้างกำหนดการ" %></button><% end %>
+    <button type="button" data-tax-schedule-tab="history">ประวัติการแก้ไข <span><%= Array(@schedule_setting.revision_history).size %></span></button>
+  </nav>
+  <% if current_user.subdistrict_admin? || current_user.system_admin? %>
+    <section data-tax-schedule-panel="edit">
+      <% if flash[:tax_schedule_errors].present? %><div class="tax-message error"><%= Array(flash[:tax_schedule_errors]).join(" · ") %></div><% end %>
+      <%= form_with model: @schedule_setting, url: tax_year_setting_path(year: @year, tax_type: @type), method: :patch, local: true, data: { turbo: false, tax_schedule_form: true, schedule_existing: @schedule_configured, schedule_original: original_dates.to_json }, class: "tax-form tax-schedule-form" do |form| %>
+        <p><%= @schedule_configured ? "แก้วันเริ่มหรือสิ้นสุดของแต่ละช่วงได้โดยตรง เมื่อเปลี่ยนกำหนดการให้ระบุเหตุผลก่อนบันทึก" : "กำหนดวันเริ่มและวันสิ้นสุดของแต่ละช่วงเพื่อสร้างกำหนดการจัดเก็บ" %></p>
+        <div class="tax-schedule-stages">
+          <fieldset class="tax-schedule-stage">
+            <legend><span class="material-symbols-outlined" aria-hidden="true">description</span>ช่วงรับแบบ</legend>
+            <div class="tax-form-grid">
+              <label>เริ่มรับแบบ<%= form.date_field :filing_starts_on %></label>
+              <label>สิ้นสุดรับแบบ<%= form.date_field :filing_ends_on, value: (flash[:tax_schedule_values].present? ? @schedule_setting.filing_ends_on : @schedule_setting.effective_filing_ends_on) %></label>
+            </div>
+          </fieldset>
+          <fieldset class="tax-schedule-stage">
+            <legend><span class="material-symbols-outlined" aria-hidden="true">fact_check</span>ช่วงประเมิน</legend>
+            <div class="tax-form-grid">
+              <label>เริ่มประเมิน<%= form.date_field :assessment_starts_on %></label>
+              <label>สิ้นสุดประเมิน<%= form.date_field :assessment_ends_on, value: (flash[:tax_schedule_values].present? ? @schedule_setting.assessment_ends_on : @schedule_setting.effective_assessment_ends_on) %></label>
+            </div>
+          </fieldset>
+          <fieldset class="tax-schedule-stage">
+            <legend><span class="material-symbols-outlined" aria-hidden="true">payments</span>ช่วงรับชำระ</legend>
+            <div class="tax-form-grid">
+              <label>เริ่มรับชำระ<%= form.date_field :payment_starts_on %></label>
+              <label>กำหนดชำระ<%= form.date_field :payment_ends_on, value: (flash[:tax_schedule_values].present? ? @schedule_setting.payment_ends_on : @schedule_setting.effective_payment_due_on) %></label>
+            </div>
+          </fieldset>
+          <% if @schedule_configured %><label class="tax-schedule-notes" data-tax-schedule-reason hidden>เหตุผลในการแก้ไข *<%= text_area_tag "tax_year_setting[change_reason]", flash[:tax_schedule_reason], rows: 3, placeholder: "เช่น ขยายระยะเวลารับชำระตามประกาศของ อบต." %></label><% end %>
+        </div>
+        <div class="tax-dialog-actions"><button type="button" class="button-link" data-tax-schedule-close>ยกเลิก</button><%= form.button class: "button-link primary" do %><span class="material-symbols-outlined">save</span><%= @schedule_configured ? "บันทึกการแก้ไข" : "สร้างกำหนดการ" %><% end %></div>
+      <% end %>
+    </section>
+  <% end %>
+  <section data-tax-schedule-panel="history" hidden>
+    <% if @schedule_setting.revision_history.blank? %>
+      <div class="tax-history-empty"><span class="material-symbols-outlined">history</span><p>ยังไม่มีประวัติการแก้ไขกำหนดการ</p></div>
+    <% else %>
+      <div class="tax-history-list">
+        <% @schedule_setting.revision_history.reverse_each do |entry| %>
+          <% changed_at = entry["changed_at"].present? ? Time.zone.parse(entry["changed_at"].to_s) : nil %>
+          <article class="tax-history-entry">
+            <h3><%= entry["action"] == "created" ? "สร้างกำหนดการ" : "เปลี่ยนกำหนดการ" %></h3>
+            <ul>
+              <% entry.fetch("changes", {}).each do |field, values| %>
+                <% next unless field_labels[field] %>
+                <li><span><%= field_labels[field] %></span><span class="tax-history-change"><del><%= values[0].present? ? (field == "notes" ? values[0] : thai_short_date(Date.parse(values[0].to_s))) : "—" %></del><span aria-hidden="true">→</span><strong><%= values[1].present? ? (field == "notes" ? values[1] : thai_short_date(Date.parse(values[1].to_s))) : "—" %></strong></span></li>
+              <% end %>
+            </ul>
+            <% if entry["reason"].present? %><p class="tax-history-reason"><b>เหตุผล</b><%= entry["reason"] %></p><% end %>
+            <footer><span class="material-symbols-outlined" aria-hidden="true">person</span><%= @history_usernames[entry["changed_by_user_id"].to_i] || "เจ้าหน้าที่" %><span class="material-symbols-outlined" aria-hidden="true">schedule</span><time><%= thai_short_datetime(changed_at) %></time></footer>
+          </article>
+        <% end %>
+      </div>
+    <% end %>
+  </section>
+</dialog>

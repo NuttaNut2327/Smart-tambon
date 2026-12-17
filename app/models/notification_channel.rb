@@ -13,7 +13,7 @@ class NotificationChannel
     # News broadcasts (ข่าวประชาสัมพันธ์) also go to the อบต.'s public pages and the village PA system.
     "facebook" => { label: "Facebook Page", icon: "thumb_up", target: "Page ID", hint: "Page ID ของเพจ อบต. (ตัวเลข) และ Page Access Token ที่มีสิทธิ์ pages_manage_posts — โพสต์ข้อความพร้อมภาพข่าว" },
     "instagram" => { label: "Instagram (Business)", icon: "photo_camera", target: "Instagram User ID", hint: "IG Business/Creator Account ID ที่เชื่อมกับเพจ และ Access Token ที่มีสิทธิ์ instagram_content_publish — Instagram ต้องมีภาพทุกโพสต์ และ Meta ต้องดาวน์โหลดภาพจาก URL สาธารณะของระบบได้" },
-    "pa_mqtt" => { label: "เสียงตามสาย (MQTT)", icon: "campaign", target: "MQTT Topic", hint: "ระบบจะ publish JSON {type, audio_url, text, …} ไปยัง topic นี้บน MQTT broker ของระบบ ให้อุปกรณ์เสียงตามสายดาวน์โหลดไฟล์และเล่นออกลำโพง" }
+    "pa_mqtt" => { label: "เสียงตามสาย (MQTT)", icon: "campaign", target: "MQTT Topic", hint: "ส่งข้อความภาษาไทยไปยัง Topic นี้ ให้อุปกรณ์เสียงตามสายแปลงเป็นเสียงและเล่นออกลำโพง" }
   }.freeze
   TAGS = {
     "incident.created" => "เหตุการณ์ทั่วไปใหม่",
@@ -27,6 +27,7 @@ class NotificationChannel
   field :name, type: String
   field :kind, type: String, default: "line"
   field :target, type: String
+  field :pa_status_topic, type: String
   field :tags, type: Array, default: -> { %w[incident.created disaster.created] }
   field :enabled, type: Boolean, default: true
   field :last_sent_at, type: Time
@@ -39,10 +40,14 @@ class NotificationChannel
 
   index({ organization_key: 1, kind: 1 })
 
-  validates :organization_key, :name, :target, presence: true
+  validates :organization_key, :name, presence: true
+  validates :target, presence: true, unless: -> { kind == "pa_mqtt" && validation_context == :new_pa_channel }
   validates :kind, inclusion: { in: KINDS.keys }
   validate :target_must_match_kind
   validate :tags_must_be_known
+  validate :validate_pa_status_topic, if: -> { kind == "pa_mqtt" }
+  validates :target, uniqueness: { scope: :kind, message: "Topic คำสั่งนี้ถูกใช้แล้ว" },
+    if: -> { kind == "pa_mqtt" && target.present? && (new_record? || target_changed?) }
   before_validation :normalize
 
   scope :for_organization, ->(key) { where(organization_key: key) }
@@ -62,7 +67,7 @@ class NotificationChannel
   private
 
   def normalize
-    %i[name target].each { |key| self[key] = self[key].to_s.strip.presence }
+    %i[name target pa_status_topic].each { |key| self[key] = self[key].to_s.strip.presence }
     self.tags = Array(tags).compact_blank.uniq
   end
 
@@ -79,7 +84,7 @@ class NotificationChannel
     when "facebook", "instagram"
       errors.add(:target, "ต้องเป็นตัวเลข ID จาก Meta") unless target.match?(/\A\d{5,30}\z/)
     when "pa_mqtt"
-      errors.add(:target, "topic ใช้ได้เฉพาะตัวอักษรอังกฤษ ตัวเลข - _ / เช่น smart-tambon/pa/550513") unless target.match?(%r{\A[A-Za-z0-9_\-/]{3,120}\z}) && !target.include?("//")
+      errors.add(:base, "Topic คำสั่งใช้ได้เฉพาะตัวอักษรอังกฤษ ตัวเลข - _ / เช่น smarttambon/550513/1") unless valid_mqtt_topic?(target)
     when "webhook"
       begin
         uri = URI.parse(target)
@@ -88,6 +93,20 @@ class NotificationChannel
         errors.add(:target, "ไม่ใช่ URL ที่ถูกต้อง")
       end
     end
+  end
+
+  def validate_pa_status_topic
+    return if pa_status_topic.blank?
+
+    if !valid_mqtt_topic?(pa_status_topic)
+      errors.add(:base, "Topic สถานะใช้ได้เฉพาะตัวอักษรอังกฤษ ตัวเลข - _ /")
+    elsif pa_status_topic == target
+      errors.add(:base, "Topic สถานะต้องต่างจาก Topic คำสั่ง")
+    end
+  end
+
+  def valid_mqtt_topic?(topic)
+    topic.match?(%r{\A[A-Za-z0-9_\-/]{3,120}\z}) && !topic.include?("//")
   end
 
   def tags_must_be_known

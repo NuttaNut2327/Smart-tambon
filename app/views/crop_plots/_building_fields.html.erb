@@ -1,0 +1,10 @@
+<div class="crop-repeat-item" data-crop-building-row>
+  <div class="crop-repeat-heading"><div class="crop-repeat-title"><span class="crop-repeat-number" data-crop-row-number></span><strong data-crop-row-summary>สิ่งปลูกสร้างใหม่</strong></div><div class="crop-repeat-actions"><button type="button" class="button-link" data-crop-toggle-row aria-expanded="true"><span class="material-symbols-outlined" aria-hidden="true">edit</span><span data-crop-toggle-label>ย่อรายการ</span></button><button type="button" class="button-link" data-crop-remove-row aria-label="ลบสิ่งปลูกสร้าง"><span class="material-symbols-outlined" aria-hidden="true">delete</span>ลบ</button></div></div>
+  <div class="crop-form-grid" data-crop-row-body>
+    <label>ประเภท<%= text_field_tag "crop_plot[buildings][#{index}][kind]", row["kind"], placeholder: "เช่น โรงเรือน ยุ้งฉาง" %></label>
+    <label>ลักษณะโครงสร้าง<%= select_tag "crop_plot[buildings][#{index}][structure]", options_for_select(["ตึก", "ไม้", "ครึ่งตึกครึ่งไม้", "อื่น ๆ"], row["structure"]), include_blank: "เลือกประเภท" %></label>
+    <label>กว้าง (เมตร)<%= number_field_tag "crop_plot[buildings][#{index}][width_m]", row["width_m"], min: 0, step: "any" %></label>
+    <label>ยาว (เมตร)<%= number_field_tag "crop_plot[buildings][#{index}][length_m]", row["length_m"], min: 0, step: "any" %></label>
+    <label>ปีที่สร้าง (พ.ศ.)<%= number_field_tag "crop_plot[buildings][#{index}][built_year]", row["built_year"], min: 2400, max: 2700, step: 1 %></label>
+  </div>
+</div>

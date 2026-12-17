@@ -1,0 +1,13 @@
+<div class="broadcast-time-slot" data-time-slot>
+  <label>ชั่วโมง
+    <%= select_tag "broadcast_program[schedule_hours][]", options_for_select(hours, hour),
+                   include_blank: "—", id: nil %>
+  </label>
+  <label>นาที
+    <%= select_tag "broadcast_program[schedule_minutes][]", options_for_select(minutes, minute),
+                   include_blank: "—", id: nil %>
+  </label>
+  <button type="button" class="button-link broadcast-remove-time" data-remove-time aria-label="ลบเวลานี้" hidden>
+    <span class="material-symbols-outlined" aria-hidden="true">close</span>
+  </button>
+</div>

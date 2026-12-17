@@ -1,0 +1,59 @@
+<% slots = @schedule_slots || @program.schedule_times.map { |time| time.split(":", 2) } %>
+<% slots = [[nil, nil]] if slots.empty? %>
+<% hours = (0..23).map { |number| format("%02d", number) } %>
+<% minutes = (0..59).map { |number| format("%02d", number) } %>
+
+<section class="settings-card broadcast-schedule" data-broadcast-schedule data-max-times="<%= BroadcastProgram::MAX_SCHEDULE_TIMES %>">
+  <header>
+    <span class="material-symbols-outlined" aria-hidden="true">schedule</span>
+    <div><h2>เวลาสรุปข่าว</h2><p>ตั้งวันและเวลาที่ให้ AI สรุปข่าวอัตโนมัติ</p></div>
+  </header>
+
+  <label class="broadcast-program-switch">
+    <span class="broadcast-program-switch-copy"><b>สรุปข่าวตามเวลา</b><small>สร้างข่าวเองได้จากปุ่ม “สร้างข่าวตอนนี้”</small></span>
+    <%= form.check_box :schedule_enabled, role: "switch", aria: { controls: "broadcast-schedule-options" }, data: { schedule_enabled: true } %>
+    <span class="broadcast-program-switch-track" aria-hidden="true"></span>
+  </label>
+
+  <div id="broadcast-schedule-options" class="broadcast-schedule-options" <%= "data-schedule-errors" if @program.errors[:schedule_times].present? %>>
+    <div class="broadcast-schedule-grid">
+      <fieldset class="broadcast-schedule-field">
+        <legend>เวลา (24 ชั่วโมง)</legend>
+        <div class="broadcast-time-list" data-time-list>
+          <% slots.each do |hour, minute| %>
+            <%= render "time_slot", hour:, minute:, hours:, minutes: %>
+          <% end %>
+        </div>
+        <template data-time-template>
+          <%= render "time_slot", hour: nil, minute: nil, hours:, minutes: %>
+        </template>
+        <button type="button" class="button-link broadcast-add-time" data-add-time hidden>
+          <span class="material-symbols-outlined" aria-hidden="true">add</span> เพิ่มเวลา
+        </button>
+      </fieldset>
+      <fieldset class="broadcast-schedule-field">
+        <legend>วันที่สรุปข่าว</legend>
+        <div class="broadcast-weekdays">
+          <% BroadcastProgram::DAYS.each do |key, label| %>
+            <label class="broadcast-day">
+              <%= check_box_tag "broadcast_program[schedule_days][]", key, @program.schedule_days.include?(key), id: "day_#{key}" %>
+              <span><%= label %></span>
+            </label>
+          <% end %>
+        </div>
+        <%= hidden_field_tag "broadcast_program[schedule_days][]", "", id: nil %>
+      </fieldset>
+    </div>
+    <label class="settings-switch">
+      <%= form.check_box :auto_publish %>
+      <span><b>เผยแพร่อัตโนมัติเมื่อถึงเวลา</b><small>ส่งไปยังปลายทางที่เลือกทันที หากปิด ระบบจะบันทึกเป็นฉบับร่างรอตรวจ</small></span>
+    </label>
+  </div>
+
+  <div class="settings-toggles">
+    <label class="settings-switch">
+      <%= form.check_box :alert_only %>
+      <span><b>ออกข่าวเฉพาะเมื่อมีเรื่องต้องเตือน</b><small>ข้ามการออกข่าวเมื่อข้อมูลล่าสุดไม่มีเหตุการณ์หรือความเสี่ยงที่ต้องแจ้งเตือน</small></span>
+    </label>
+  </div>
+</section>

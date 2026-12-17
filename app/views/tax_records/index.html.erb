@@ -1,0 +1,111 @@
+<% area = current_user.access_area&.name.presence || current_user.subdistrict&.name_th || "พื้นที่ดูแล" %>
+<div class="shell dashboard-shell gis-dashboard users-shell tax-shell">
+  <%= render "dashboard/sidebar", active_nav: :tax_records, initial_area: area %>
+  <main class="dashboard-main content">
+    <header class="dashboard-header gis-topbar">
+      <div><p class="topbar-kicker"><%= system_name %></p><span class="breadcrumb"><%= area %> › จัดการภาษี</span></div>
+    </header>
+    <div class="dashboard-content users-page tax-page">
+      <section class="city-heading tax-heading">
+        <div><p class="page-kicker">การจัดเก็บรายได้</p><h1><%= TaxRecord::TAX_TYPES[@type] %></h1><p>ติดตามรายการที่ยื่นเข้ามา การประเมิน และการชำระภาษีในพื้นที่</p></div>
+        <%= button_tag type: "button", class: "button-link primary tax-add-button", data: { tax_entry_open: true } do %>
+          <span class="material-symbols-outlined" aria-hidden="true">add</span><span>เพิ่มข้อมูล<%= TaxRecord::TAX_TYPES[@type] %></span>
+        <% end %>
+      </section>
+
+      <% if notice.present? %><p class="tax-message"><%= notice %></p><% end %>
+      <% if alert.present? %><p class="tax-message error"><%= alert %></p><% end %>
+
+      <nav class="tax-tabs" aria-label="ประเภทภาษี">
+        <% TaxRecord::TAX_TYPES.each do |key, title| %>
+          <%= link_to tax_records_path(year: @year, tax_type: key, review_status: @review, q: @query.presence), class: "tax-tab #{'active' if @type == key}", aria: { current: (@type == key ? "page" : nil) } do %>
+            <span class="material-symbols-outlined" aria-hidden="true"><%= key == "sign" ? "signpost" : "landscape" %></span><%= title %><span class="tax-tab-count"><%= @tab_counts[key] %></span>
+          <% end %>
+        <% end %>
+      </nav>
+
+      <section class="tax-overview" aria-label="ตัวกรองและภาพรวมภาษี">
+        <form action="<%= tax_records_path %>" method="get" class="tax-filters">
+          <%= hidden_field_tag :tax_type, @type %>
+          <label>ปีภาษี (พ.ศ.)<%= select_tag :year, options_for_select(@years, @year) %></label>
+          <label>สถานะรับเรื่อง<%= select_tag :review_status, options_for_select(TaxRecord::REVIEW_STATUSES.map { |key, name| [name, key] }, @review), include_blank: "ทุกสถานะ" %></label>
+          <label class="tax-search-label">ค้นหารายการ<input type="search" name="q" value="<%= @query %>" placeholder="รหัส ชื่อผู้เสียภาษี หรือสถานที่"></label>
+          <button class="button-link primary" type="submit"><span class="material-symbols-outlined" aria-hidden="true">filter_alt</span>กรองข้อมูล</button>
+          <% if @review || @query.present? %><%= link_to "ล้างตัวกรอง", tax_records_path(year: @year, tax_type: @type), class: "tax-clear-filter" %><% end %>
+        </form>
+        <div class="tax-summary" aria-label="สรุปสถานะ">
+          <article class="tax-summary-card total"><span class="tax-summary-icon material-symbols-outlined" aria-hidden="true">grid_view</span><div><span>รายการภาษีทั้งหมด</span><strong><%= @records.size %></strong></div></article>
+          <article class="tax-summary-card pending"><span class="tax-summary-icon material-symbols-outlined" aria-hidden="true">hourglass_top</span><div><span>รอรับเรื่อง</span><strong><%= @records.count { |record| record.review_status == "pending" } %></strong></div></article>
+          <article class="tax-summary-card overdue"><span class="tax-summary-icon material-symbols-outlined" aria-hidden="true">event_busy</span><div><span>เกินกำหนดชำระ</span><strong><%= @records.count { |record| record.payment_status(@settings[@type]) == "เกินกำหนด" } %></strong></div></article>
+          <article class="tax-summary-card paid"><span class="tax-summary-icon material-symbols-outlined" aria-hidden="true">check_circle</span><div><span>ชำระครบแล้ว</span><strong><%= @records.count { |record| record.payment_status(@settings[@type]) == "ชำระครบ" } %></strong></div></article>
+        </div>
+      </section>
+
+      <div class="tax-schedule-strip">
+        <div class="tax-schedule-title"><span class="material-symbols-outlined" aria-hidden="true">event</span><strong>กำหนดการจัดเก็บ ปี <%= @year %></strong></div>
+        <div class="tax-schedule-dates">
+          <div><span>รับแบบ</span><strong><%= thai_short_date(@schedule_setting.filing_starts_on) %> – <%= thai_short_date(@schedule_setting.effective_filing_ends_on) %></strong></div>
+          <div><span>ประเมิน</span><strong><%= thai_short_date(@schedule_setting.assessment_starts_on) %> – <%= thai_short_date(@schedule_setting.effective_assessment_ends_on) %></strong></div>
+          <div><span>ชำระภาษี</span><strong><%= thai_short_date(@schedule_setting.payment_starts_on) %> – <%= thai_short_date(@schedule_setting.effective_payment_due_on) %></strong></div>
+        </div>
+        <% if current_user.subdistrict_admin? || current_user.system_admin? %>
+          <div class="tax-schedule-actions"><button type="button" class="button-link tax-schedule-button" data-tax-schedule-open="edit"><span class="material-symbols-outlined" aria-hidden="true"><%= @schedule_configured ? "edit" : "add" %></span><%= @schedule_configured ? "แก้ไขกำหนดการ" : "สร้างกำหนดการ" %></button></div>
+        <% end %>
+      </div>
+
+      <div class="tax-workspace-grid">
+        <section class="tax-map-panel" aria-labelledby="tax-map-heading">
+          <div class="tax-workspace-heading"><div><h2 id="tax-map-heading">แผนที่จัดเก็บภาษี</h2><p>แสดงตำแหน่งของรายการในปี <%= @year %> ตามตัวกรองที่เลือก</p></div><span class="tax-map-count"><%= @map_points.size %> จุด</span></div>
+          <div class="tax-map" data-tax-map role="img" aria-label="แผนที่ตำแหน่งรายการภาษี"></div>
+          <div class="tax-map-legend"><span><i class="pending"></i>รอตรวจสอบ / รอชำระ</span><span><i class="paid"></i>ชำระครบ</span><span><i class="overdue"></i>เกินกำหนด</span></div>
+          <script type="application/json" id="tax-map-points"><%= raw json_escape(@map_points.to_json) %></script>
+          <script type="application/json" id="tax-map-boundary"><%= raw json_escape(@boundary.to_json) %></script>
+        </section>
+        <section class="tax-list-panel" aria-labelledby="tax-list-heading">
+          <div class="tax-workspace-heading"><div><h2 id="tax-list-heading">รายการภาษี</h2><p>เลือกรายการเพื่อดูข้อมูลและบันทึกการชำระ</p></div><span class="tax-list-count"><%= @records.size %> รายการ</span></div>
+          <div class="fixed-table-wrap tax-table-wrap">
+            <table class="fixed-data-table tax-record-table">
+              <thead><tr><th>รหัสรายการ</th><th>สถานที่ / ทรัพย์สิน</th><th>ผู้เสียภาษี</th><th>สถานะรับเรื่อง</th><th>สถานะชำระ</th><th>กำหนดชำระ</th><th>จัดการ</th></tr></thead>
+              <tbody>
+                <% @page_records.each do |record| %>
+                  <% payment_status = record.payment_status(@settings[@type]) %>
+                  <tr>
+                    <td><%= record.reference_code %></td>
+                    <td><strong><%= record.property_name.presence || record.address %></strong><small><%= record.address if record.property_name.present? %></small></td>
+                    <td><%= record.taxpayer_name %></td>
+                    <td><%= TaxRecord::REVIEW_STATUSES[record.review_status] %></td>
+                    <td><span class="tax-status <%= 'overdue' if payment_status == 'เกินกำหนด' %>"><%= payment_status %></span></td>
+                    <td><%= thai_short_date(record.effective_due_on(@settings[@type])) %></td>
+                    <td><%= link_to "ดูรายละเอียด", tax_record_path(record), class: "table-action", data: { tax_detail_open: true } %></td>
+                  </tr>
+                <% end %>
+                <% if @records.empty? %><tr class="empty-row"><td colspan="7">ยังไม่มีรายการตามเงื่อนไขนี้</td></tr><% end %>
+              </tbody>
+            </table>
+          </div>
+          <% if @records.any? %>
+            <nav class="fixed-pagination tax-pagination" aria-label="เปลี่ยนหน้ารายการภาษี">
+              <span>แสดง <%= (@page - 1) * @page_size + 1 %>–<%= [@page * @page_size, @records.size].min %> จาก <%= @records.size %> รายการ</span>
+              <% if @total_pages > 1 %><div>
+                <%= link_to "‹", tax_records_path(year: @year, tax_type: @type, review_status: @review, q: @query.presence, page: @page - 1), class: "page-button #{'disabled' if @page == 1}", aria: { label: "หน้าก่อนหน้า" } %>
+                <% (1..@total_pages).each do |page| %><%= link_to page, tax_records_path(year: @year, tax_type: @type, review_status: @review, q: @query.presence, page: page), class: "page-button #{'active' if page == @page}" %><% end %>
+                <%= link_to "›", tax_records_path(year: @year, tax_type: @type, review_status: @review, q: @query.presence, page: @page + 1), class: "page-button #{'disabled' if @page == @total_pages}", aria: { label: "หน้าถัดไป" } %>
+              </div><% end %>
+            </nav>
+          <% end %>
+        </section>
+      </div>
+
+      <% if @public_link %><div class="tax-public-link"><span class="material-symbols-outlined" aria-hidden="true">link</span><span>ลิงก์ยื่นข้อมูลสำหรับประชาชนผ่าน LINE LIFF</span><%= link_to "เปิดลิงก์", @public_link, target: "_blank", rel: "noopener noreferrer" %></div><% end %>
+    </div>
+  </main>
+</div>
+<%= render "tax_records/schedule_dialog" %>
+<dialog class="tax-detail-dialog" data-tax-detail-dialog aria-label="รายละเอียดข้อมูลภาษี">
+  <div class="tax-detail-dialog-heading"><h2>รายละเอียดข้อมูลภาษี</h2><button type="button" class="tax-dialog-close" data-tax-detail-close aria-label="ปิด"><span class="material-symbols-outlined">close</span></button></div>
+  <div class="tax-detail-dialog-content" data-tax-detail-content></div>
+</dialog>
+<dialog class="tax-entry-dialog<%= " tax-entry-dialog--sign" if @type == "sign" %>" data-tax-entry-dialog data-auto-open="<%= params[:new].present? || @new_record.errors.any? %>">
+  <div class="tax-entry-heading"><div><p class="page-kicker">ปีภาษี <%= @year %></p><h2>เพิ่มข้อมูล<%= TaxRecord::TAX_TYPES[@type] %></h2></div><button type="button" class="tax-dialog-close" data-tax-entry-close aria-label="ปิด"><span class="material-symbols-outlined">close</span></button></div>
+  <div class="tax-entry-content"><%= render "tax_records/form", record: @new_record %></div>
+</dialog>

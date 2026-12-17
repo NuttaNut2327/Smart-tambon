@@ -16,9 +16,11 @@ gem "stimulus-rails"
 gem "roo", "~> 2.10"
 gem "roo-xls", "~> 1.2"
 gem "pdf-reader", "~> 2.13"
+gem "prawn", "~> 2.5.0"
 gem "rexml", "~> 3.3"
 gem "rubyzip", "~> 2.3"
 gem "chunky_png", "~> 1.4"
+gem "rqrcode", "~> 2.2"
 # Image library: converts uploads to WebP and builds thumbnails (needs libvips from the Dockerfile).
 gem "ruby-vips", "~> 2.2", require: false
 gem "aws-sdk-s3", require: false

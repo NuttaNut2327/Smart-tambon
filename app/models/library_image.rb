@@ -7,7 +7,8 @@ class LibraryImage
 
   SOURCES = {
     "library" => "อัปโหลดในคลังภาพ", "incident" => "แจ้งเหตุ", "activity" => "กิจกรรม", "project" => "โครงการ",
-    "dataset_record" => "ข้อมูลทรัพยากร", "logo" => "โลโก้"
+    "dataset_record" => "ข้อมูลทรัพยากร", "logo" => "โลโก้", "crop_plot" => "แปลงเพาะปลูก",
+    "crop_signature" => "ลายมือชื่อสำรวจแปลง"
   }.freeze
 
   field :title, type: String
@@ -34,7 +35,8 @@ class LibraryImage
   # Same rule as projects: the organisation's own uploads plus anything filed under an area the user can access
   # (public incident reports have no owner).
   scope :visible_to, lambda { |user|
-    user.system_admin? ? all : any_of(
+    visible = where(:source.ne => "crop_signature")
+    user.system_admin? ? visible : visible.any_of(
       { :owner_user_id.in => user.organization_user_ids },
       { :subdistrict_id.in => user.accessible_subdistrict_ids }
     )
@@ -72,6 +74,14 @@ class LibraryImage
     end
     Project.where(:"photos.library_image_id".in => ids).only(:name, :photos).each do |project|
       referenced_ids(project.photos, ids).each { |id| usages[id] << { kind: "โครงการ", label: project.name } }
+    end
+    CropPlot.any_of({ :"photos.library_image_id".in => ids },
+      { :"owner_signature.library_image_id".in => ids },
+      { :"surveyor_signature.library_image_id".in => ids }).only(:name, :photos, :owner_signature, :surveyor_signature).each do |plot|
+      attached = referenced_ids(plot.photos, ids)
+      attached << plot.owner_signature["library_image_id"] if plot.owner_signature.present? && ids.include?(plot.owner_signature["library_image_id"])
+      attached << plot.surveyor_signature["library_image_id"] if plot.surveyor_signature.present? && ids.include?(plot.surveyor_signature["library_image_id"])
+      attached.uniq.each { |id| usages[id] << { kind: "แปลงเพาะปลูก", label: plot.name.presence || "แปลงเกษตร" } }
     end
     DatasetRecordPhoto.where(:library_image_id.in => ids).each do |photo|
       usages[photo.library_image_id] << { kind: "ข้อมูลทรัพยากร", label: "รายการ #{photo.record_id}" }

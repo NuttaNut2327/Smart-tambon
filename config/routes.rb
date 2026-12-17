@@ -33,11 +33,29 @@ Rails.application.routes.draw do
   get "map", to: "dashboard#map", as: :map
   get "area_analysis", to: "dashboard#area_analysis", as: :area_analysis
   get "general_incidents", to: "dashboard#general_incidents", as: :general_incidents
+  resources :crop_plots, only: %i[index new create edit update destroy] do
+    member { post :crop_cycles, action: :add_crop_cycle }
+    member { patch "crop_cycles/:cycle_id", action: :update_crop_cycle, as: :crop_cycle }
+    member { get "photos/:photo_id(/:variant)", action: :photo, as: :photo, constraints: { variant: /thumb/ } }
+  end
+  get "disasters/:incident_id/crop_impact", to: "crop_impacts#show", as: :disaster_crop_impact
+  patch "disasters/:incident_id/crop_impact/:plot_id", to: "crop_impacts#update", as: :update_disaster_crop_impact
   get "disasters", to: "dashboard#disasters", as: :disasters
   get "disaster_statistics", to: "disaster_statistics#show", as: :disaster_statistics
   get "report/:token", to: "public_incident_reports#show", as: :public_incident_report
   post "report/:token", to: "public_incident_reports#create"
+  get "liff/report/:token", to: "public_incident_reports#liff_show", as: :liff_public_incident_report
+  post "liff/report/:token", to: "public_incident_reports#liff_create"
+  get "liff/follow/:token/:incident_id", to: "public_incident_reports#liff_follow", as: :liff_follow_public_incident_report
+  post "liff/follow/:token/:incident_id", to: "public_incident_reports#follow_existing", as: :follow_existing_public_incident_report
+  get "liff", to: "public_incident_reports#liff_bootstrap", as: :liff_bootstrap
+  get "liff/tax/:token", to: "public_tax_forms#show", as: :liff_public_tax_form
+  post "liff/tax/:token", to: "public_tax_forms#create"
+  get "tax/submit/:token", to: "public_tax_forms#show", as: :public_tax_form
   get "report/:token/reverse_geocode", to: "public_incident_reports#reverse_geocode", as: :reverse_geocode_public_incident_report
+  get "report/:token/similar_incidents", to: "public_incident_reports#similar_incidents", as: :similar_incidents_public_incident_report
+  post "report/:token/similar_incidents/:incident_id/confirm", to: "public_incident_reports#confirm_similar_incident", as: :confirm_similar_incident_public_incident_report
+  get "community/:slug", to: "public_communities#show", as: :public_community
   get "incidents/notification", to: "incidents#notification", as: :incident_notification
   get "incidents/map_points", to: "incidents#map_points", as: :incident_map_points
   post "incidents", to: "incidents#create", as: :incidents
@@ -90,9 +108,11 @@ Rails.application.routes.draw do
     end
   end
   get "dataset_templates/:data_type", to: "data_layers#template", as: :dataset_template
+  get "dataset_exports/:data_type(.:format)", to: "data_layers#export", constraints: { format: /xlsx|pdf/ }, as: :dataset_export
+  get "imported_datasets/:id/export(.:format)", to: "imported_datasets#export", constraints: { format: /xlsx|pdf/ }, as: :export_imported_dataset
   resources :place_imports, only: :create
   resources :cctv_cameras, except: :show
-  resources :activities, except: :show do
+  resources :activities do
     patch :acknowledge, on: :member
   end
   get "ai", to: "ai_assistant#index", as: :ai_assistant
@@ -116,6 +136,7 @@ Rails.application.routes.draw do
   end
   resource :notification_settings, only: %i[show update] do
     post :test_line
+    post :test_mqtt
   end
   resources :notification_channels, except: :show do
     post :test, on: :member
@@ -124,10 +145,13 @@ Rails.application.routes.draw do
       get :signal_groups
     end
   end
-  resources :notification_templates, except: :show
+  resources :notification_templates, except: :show do
+    patch :activate, on: :member
+  end
   get "notification_tests", to: "notification_tests#show", as: :notification_tests
   post "notification_tests", to: "notification_tests#create"
   post "line/webhooks", to: "webhooks/line#create", as: :line_webhook
+  post "line/webhooks/citizen/:organization_key", to: "webhooks/citizen_line#create", as: :citizen_line_webhook
   resources :ai_providers, except: :show do
     member do
       post :test
@@ -141,13 +165,22 @@ Rails.application.routes.draw do
     get :logo
   end
   resource :organization_settings, only: %i[show update] do
+    get :public_reporting
+    get :pa_channels
+    post "pa_channels", action: :create_pa_channel, as: :create_pa_channel
+    patch "pa_channels/:id", action: :update_pa_channel, as: :pa_channel
+    delete "pa_channels/:id", action: :destroy_pa_channel, as: :destroy_pa_channel
     post :regenerate_public_link
+    post :test_citizen_line
+    get :public_report_qr
+    get :public_community_qr
     get "logo/:key", action: :logo, as: :logo
   end
   # News broadcasts (ข่าวประชาสัมพันธ์/เสียงตามสาย): programmes, generated episodes and public media links.
   resources :broadcast_programs, except: :show do
     post :run, on: :member
   end
+  resources :broadcast_intros, only: %i[index create show destroy]
   resources :broadcasts, only: %i[index show update destroy] do
     member do
       post :regenerate
@@ -190,6 +223,12 @@ Rails.application.routes.draw do
   resources :projects, except: :show do
     get "photos/:photo_id(/:variant)", action: :photo, on: :member, as: :photo, constraints: { variant: /thumb/ }
   end
+  resources :tax_records do
+      post :analyze_sign, on: :collection
+    get "photos/:photo_id(/:variant)", action: :photo, on: :member, as: :photo, constraints: { variant: /thumb/ }
+  end
+  get "tax_settings/:year/:tax_type", to: "tax_year_settings#edit", as: :edit_tax_year_setting
+  patch "tax_settings/:year/:tax_type", to: "tax_year_settings#update", as: :tax_year_setting
   authenticated :user do
     root "dashboard#index", as: :authenticated_root
   end

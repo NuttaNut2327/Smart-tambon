@@ -1,0 +1,10 @@
+<div class="crop-repeat-item is-open" data-crop-cycle-row>
+  <div class="crop-repeat-heading"><div class="crop-repeat-title"><span class="crop-repeat-number" data-crop-row-number></span><strong data-crop-row-summary>รอบเพาะปลูกใหม่</strong></div><div class="crop-repeat-actions"><button type="button" class="button-link" data-crop-toggle-row aria-expanded="true"><span class="material-symbols-outlined" aria-hidden="true">expand_less</span><span data-crop-toggle-label>ย่อรายการ</span></button><button type="button" class="button-link" data-crop-remove-row aria-label="ลบรอบเพาะปลูก"><span class="material-symbols-outlined" aria-hidden="true">delete</span>ลบ</button></div></div>
+  <div class="crop-form-grid" data-crop-row-body>
+    <label>ชนิดพืชที่ปลูก *<%= text_field_tag "crop_plot[new_crop_cycles][#{index}][crop]", row["crop"], required: true, maxlength: 120, placeholder: "เช่น ข้าวหอมมะลิ มันสำปะหลัง" %></label>
+    <label>ฤดูเพาะปลูก<%= text_field_tag "crop_plot[new_crop_cycles][#{index}][season]", row["season"], maxlength: 120, placeholder: "เช่น นาปี 2569" %></label>
+    <label>วันที่เริ่มปลูก *<%= date_field_tag "crop_plot[new_crop_cycles][#{index}][planted_on]", row["planted_on"], required: true %></label>
+    <label>วันที่คาดว่าจะเก็บเกี่ยว *<%= date_field_tag "crop_plot[new_crop_cycles][#{index}][expected_harvest_on]", row["expected_harvest_on"], required: true %></label>
+    <label>สถานะ<%= select_tag "crop_plot[new_crop_cycles][#{index}][status]", options_for_select(CropPlot::STATUSES.map { |value, label| [label, value] }, row["status"].presence || "planting") %></label>
+  </div>
+</div>
