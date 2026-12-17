@@ -15,6 +15,8 @@ class OrganizationSettingsPublicReportTest < ActionDispatch::IntegrationTest
   teardown do
     CitizenIncidentFollower.delete_all
     Broadcast.where(organization_key: @admin&.organization_key).delete_all
+    NotificationChannel.where(:organization_key.in => [@admin&.organization_key, "pa-channel-other-test"].compact).delete_all
+    PaChannelSequence.where(id: @subdistrict.code).delete_all if @subdistrict
     Incident.where(owner_user_id: @admin&.id).delete_all
     OrganizationSetting.where(organization_key: @admin&.organization_key).delete_all
     @admin&.destroy
@@ -265,16 +267,172 @@ class OrganizationSettingsPublicReportTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "#settings-organization", count: 1
     assert_select "#settings-citizen-line", count: 0
+    assert_select "#settings-pa-channels", count: 0
     assert_select "#settings-public-report", count: 0
 
     get public_reporting_organization_settings_path
     assert_response :success
     assert_select "#settings-organization", count: 0
     assert_select "#settings-citizen-line", count: 1
+    assert_select "#settings-pa-channels", count: 0
     assert_select "#settings-public-report", count: 1
     assert_select "textarea[name='organization_setting[citizen_line_submitted_template]']", count: 0
     assert_select "textarea[name='organization_setting[citizen_line_acknowledged_template]']", count: 0
     assert_select "textarea[name='organization_setting[citizen_line_completed_template]']", count: 0
+  end
+
+  test "the PA settings tab has a name-only add dialog and a link from news setup" do
+    sign_in @admin
+    get pa_channels_organization_settings_path
+    assert_response :success
+    assert_select ".settings-tabs a[href='#{tts_providers_path}'] + a.active[href='#{pa_channels_organization_settings_path}']", text: /ตั้งค่าเสียงตามสาย/
+    assert_select "#settings-citizen-line", count: 0
+    assert_select "#settings-pa-channels .settings-pa-empty", text: "ยังไม่มีจุดกระจายเสียง"
+    assert_select "#settings-pa-channels > header button[aria-controls=pa-create-dialog]", text: /เพิ่มช่องเสียงตามสาย/
+    assert_select "dialog#pa-create-dialog:not([open])" do
+      assert_select "form[action='#{create_pa_channel_organization_settings_path}']" do
+        assert_select "input[name='notification_channel[name]'][required][autofocus]"
+        assert_select "input[name='notification_channel[target]']", count: 0
+        assert_select "code", text: "smarttambon/#{@subdistrict.code}/เลขช่อง"
+        assert_select "input[name='notification_channel[pa_status_topic]']", count: 0
+        assert_select "input[name='notification_channel[enabled]']", count: 0
+        assert_select "button[type=submit]", text: "เพิ่ม"
+      end
+    end
+
+    get new_broadcast_program_path
+    assert_response :success
+    assert_select "a[href='#{pa_channels_organization_settings_path}']", text: "ไปตั้งค่าช่องเสียงตามสาย"
+  end
+
+  test "the PA card creates and updates channels that can be selected for the organization's news" do
+    sign_in @admin
+    destination = pa_channels_organization_settings_path
+
+    post create_pa_channel_organization_settings_path, params: { notification_channel: { name: "หอกระจายข่าวหมู่ 1",
+      target: "tampered/commands", pa_status_topic: "smarttambon/#{@subdistrict.code}/1/status", enabled: "1",
+      organization_key: "pa-channel-other-test", kind: "line", tags: ["incident.created"] } }
+    assert_redirected_to destination
+    channel = NotificationChannel.for_organization(@admin.organization_key).find_by(kind: "pa_mqtt")
+    assert_equal "หอกระจายข่าวหมู่ 1", channel.name
+    assert_equal "smarttambon/#{@subdistrict.code}/1", channel.target
+    assert_nil channel.pa_status_topic
+    assert channel.enabled?
+    assert_equal ["broadcast"], channel.tags
+
+    follow_redirect!
+    assert_select "#settings-pa-channels article.settings-pa-channel" do
+      assert_select ".settings-pa-row > b", text: channel.name
+      assert_select ".settings-pa-row input[role=switch][checked][data-pa-toggle-url='#{pa_channel_organization_settings_path(channel)}']"
+      panel_id = ActionView::RecordIdentifier.dom_id(channel, :edit_pa)
+      assert_select "button[data-pa-edit][aria-expanded=false][aria-controls='#{panel_id}']", text: "expand_more" do |buttons|
+        assert_equal "รายละเอียดจุดกระจายเสียง #{channel.name}", buttons.first["aria-label"]
+      end
+      assert_select "##{panel_id}.settings-pa-edit-panel[hidden] form[action='#{pa_channel_organization_settings_path(channel)}']" do
+        assert_select "input[readonly][value='#{channel.target}']"
+        assert_select "input[name='notification_channel[target]']", count: 0
+        assert_select "input[name='notification_channel[enabled]']", count: 0
+        assert_select "input[name='_method'][value=patch]"
+      end
+    end
+
+    get new_broadcast_program_path
+    assert_response :success
+    assert_select "input#broadcast_program_channel_#{channel.id}:not([disabled])"
+
+    patch pa_channel_organization_settings_path(channel), params: { notification_channel: { pa_status_topic: "#{channel.target}/status", target: "tampered/commands" } }
+    assert_redirected_to destination
+    assert_equal "smarttambon/#{@subdistrict.code}/1/status", channel.reload.pa_status_topic
+    assert_equal "smarttambon/#{@subdistrict.code}/1", channel.target
+
+    patch pa_channel_organization_settings_path(channel), as: :json, params: { notification_channel: { enabled: false } }
+    assert_response :success
+    assert_equal({ "enabled" => false }, response.parsed_body)
+    assert_not channel.reload.enabled?
+    assert_equal "smarttambon/#{@subdistrict.code}/1/status", channel.pa_status_topic
+
+    post create_pa_channel_organization_settings_path, params: { notification_channel: { name: "ตลาด" } }
+    assert_redirected_to destination
+    assert_equal "smarttambon/#{@subdistrict.code}/2", NotificationChannel.for_organization(@admin.organization_key).find_by(name: "ตลาด").target
+  end
+
+  test "PA creation continues existing topic numbers and protects other organizations' channels" do
+    sign_in @admin
+    foreign = NotificationChannel.create!(organization_key: "pa-channel-other-test", name: "จุดกระจายเสียงของตำบลอื่น",
+      kind: "pa_mqtt", target: "smarttambon/#{@subdistrict.code}/5")
+
+    get pa_channels_organization_settings_path
+    assert_not_includes response.body, foreign.name
+    patch pa_channel_organization_settings_path(foreign), as: :json, params: { notification_channel: { enabled: false } }
+    assert_response :not_found
+    assert foreign.reload.enabled?
+
+    post create_pa_channel_organization_settings_path, params: { notification_channel: { name: " " } }
+    assert_response :unprocessable_entity
+    assert_select "dialog#pa-create-dialog[data-reopen-pa-create] .form-errors[role=alert]"
+    assert_empty NotificationChannel.for_organization(@admin.organization_key).where(kind: "pa_mqtt").to_a
+    refute PaChannelSequence.where(id: @subdistrict.code).exists?
+
+    post create_pa_channel_organization_settings_path, params: { notification_channel: { name: "ช่องทดสอบ" } }
+    assert_redirected_to pa_channels_organization_settings_path
+    assert_equal "smarttambon/#{@subdistrict.code}/6", NotificationChannel.for_organization(@admin.organization_key).find_by(name: "ช่องทดสอบ").target
+    assert_equal "smarttambon/#{@subdistrict.code}/5", foreign.reload.target
+  end
+
+  test "invalid status topic reopens the row editor" do
+    sign_in @admin
+    channel = NotificationChannel.create!(organization_key: @admin.organization_key, name: "หอกระจายข่าว",
+      kind: "pa_mqtt", target: "smarttambon/#{@subdistrict.code}/1")
+
+    patch pa_channel_organization_settings_path(channel), params: { notification_channel: { pa_status_topic: "tambon/pa-test/#" } }
+    assert_response :unprocessable_entity
+    assert_select "[data-pa-edit][aria-expanded=true]"
+    assert_select ".settings-pa-edit-panel:not([hidden]) .form-errors[role=alert]", text: /Topic สถานะใช้ได้เฉพาะ/
+    assert_nil channel.reload.pa_status_topic
+  end
+
+  test "a PA channel can be deleted after confirmation without reusing its topic number" do
+    sign_in @admin
+    channel = NotificationChannel.create!(organization_key: @admin.organization_key, name: "หอแจ้งเตือนภัย",
+      kind: "pa_mqtt", target: "smarttambon/#{@subdistrict.code}/5")
+    destination = pa_channels_organization_settings_path
+    delete_path = destroy_pa_channel_organization_settings_path(channel)
+    form_id = ActionView::RecordIdentifier.dom_id(channel, :delete_pa)
+
+    get destination
+    assert_select ".settings-pa-controls > button[type=button][form='#{form_id}'][data-pa-delete][aria-controls=pa-channel-delete-dialog] + .settings-pa-switch"
+    assert_select ".settings-pa-controls > .settings-pa-switch + button[data-pa-edit]"
+    assert_select "form##{form_id}[action='#{delete_path}'][hidden] > input[name=_method][value=delete]"
+    assert_select "dialog#pa-channel-delete-dialog:not([open])[data-pa-delete-dialog]" do
+      assert_select "[data-pa-delete-name]"
+      assert_select "button[data-cancel-pa-delete][autofocus]", text: "ยกเลิก"
+      assert_select "button[data-confirm-pa-delete]", text: "ยืนยันการลบ"
+    end
+
+    delete delete_path
+    assert_response :see_other
+    assert_redirected_to destination
+    refute NotificationChannel.where(id: channel.id).exists?
+    follow_redirect!
+    assert_select "#settings-pa-channels .settings-pa-empty", text: "ยังไม่มีจุดกระจายเสียง"
+
+    post create_pa_channel_organization_settings_path, params: { notification_channel: { name: "ช่องใหม่" } }
+    assert_redirected_to destination
+    assert_equal "smarttambon/#{@subdistrict.code}/6", NotificationChannel.for_organization(@admin.organization_key).find_by(name: "ช่องใหม่").target
+  end
+
+  test "PA deletion only finds PA channels in the signed-in organization" do
+    sign_in @admin
+    foreign = NotificationChannel.create!(organization_key: "pa-channel-other-test", name: "ช่องของตำบลอื่น",
+      kind: "pa_mqtt", target: "smarttambon/#{@subdistrict.code}/5")
+    line = NotificationChannel.create!(organization_key: @admin.organization_key, name: "กลุ่ม LINE",
+      kind: "line", target: "C#{'1' * 32}")
+
+    [foreign, line].each do |channel|
+      delete destroy_pa_channel_organization_settings_path(channel)
+      assert_response :not_found
+      assert NotificationChannel.where(id: channel.id).exists?
+    end
   end
 
   test "LIFF bootstrap initializes the organization app and permanent URL uses a secondary path" do
@@ -307,6 +465,6 @@ class OrganizationSettingsPublicReportTest < ActionDispatch::IntegrationTest
     points = [[100.0, 14.0], [100.1, 14.0], [100.1, 14.1], [100.0, 14.1], [100.0, 14.0]]
       .map { |longitude, latitude| factory.point(longitude, latitude) }
     boundary = factory.multi_polygon([factory.polygon(factory.linear_ring(points))])
-    @province.subdistricts.create!(code: "O9701", name_th: "ตำบลทดสอบ", boundary:)
+    @province.subdistricts.create!(code: "990101", name_th: "ตำบลทดสอบ", boundary:)
   end
 end

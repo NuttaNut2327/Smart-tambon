@@ -1,0 +1,12 @@
+<% if @record.photos.any? %>
+  <section class="tax-panel">
+    <h2>รูปภาพประกอบ</h2>
+    <div class="tax-photo-grid">
+      <% @record.photos.each do |photo| %>
+        <%= link_to photo_tax_record_path(@record, photo["id"]), target: "_blank", rel: "noopener noreferrer" do %>
+          <%= image_tag photo_tax_record_path(@record, photo["id"], variant: "thumb"), alt: photo["filename"], loading: "lazy" %>
+        <% end %>
+      <% end %>
+    </div>
+  </section>
+<% end %>

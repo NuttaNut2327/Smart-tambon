@@ -11,9 +11,9 @@ class BroadcastProgramsController < ApplicationController
   end
 
   def create
-    @program = BroadcastProgram.new(program_params.merge(organization_key: current_user.organization_key, subdistrict_id: current_user.subdistrict_id,
-                                                         created_by: current_user.username, updated_by: current_user.username))
-    @program.schedule_times_text = params.dig(:broadcast_program, :schedule_times_text)
+    @program = BroadcastProgram.new(organization_key: current_user.organization_key, subdistrict_id: current_user.subdistrict_id,
+                                    created_by: current_user.username)
+    assign_form
     return(load_options || render(:new, status: :unprocessable_entity)) unless @program.save
 
     redirect_to broadcasts_path, notice: "เพิ่มรายการข่าว #{@program.name} เรียบร้อยแล้ว"
@@ -22,8 +22,7 @@ class BroadcastProgramsController < ApplicationController
   def edit = load_options
 
   def update
-    @program.assign_attributes(program_params.merge(updated_by: current_user.username))
-    @program.schedule_times_text = params.dig(:broadcast_program, :schedule_times_text)
+    assign_form
     return(load_options || render(:edit, status: :unprocessable_entity)) unless @program.save
 
     redirect_to broadcasts_path, notice: "บันทึกรายการข่าว #{@program.name} เรียบร้อยแล้ว"
@@ -52,12 +51,38 @@ class BroadcastProgramsController < ApplicationController
     @channels = NotificationChannel.for_organization(current_user.organization_key).order_by(kind: :asc, name: :asc).to_a
     @ai_providers = AiProvider.enabled.ordered.to_a
     @tts_providers = TtsProvider.available_to(current_user.organization_key).enabled.ordered.to_a
+    @pa_clips = BroadcastIntro.for_organization(current_user.organization_key).in_library.asc(:name).to_a
     nil
+  end
+
+  def assign_form
+    fields = params.require(:broadcast_program)
+    attributes = program_params
+    if fields.key?(:destination_ids)
+      ids = fields.permit(destination_ids: []).fetch(:destination_ids, []).compact_blank
+      attributes = attributes.merge(@program.delivery_attributes_for(ids, notify_staff: fields[:notify_staff] == "1"))
+    end
+    @program.assign_attributes(attributes.merge(updated_by: current_user.username))
+    assign_schedule(fields)
+  end
+
+  def assign_schedule(fields)
+    time_fields = fields.permit(:schedule_times_text, schedule_hours: [], schedule_minutes: [])
+    unless time_fields.key?(:schedule_hours) || time_fields.key?(:schedule_minutes)
+      @program.schedule_times_text = time_fields[:schedule_times_text]
+      return
+    end
+
+    hours = time_fields.fetch(:schedule_hours, [])
+    minutes = time_fields.fetch(:schedule_minutes, [])
+    @schedule_slots = Array.new([hours.size, minutes.size].max) { |index| [hours[index], minutes[index]] }
+    @program.schedule_times_text = @schedule_slots.filter_map { |hour, minute| "#{hour}:#{minute}" if hour.present? || minute.present? }.join(",")
   end
 
   def program_params
     params.require(:broadcast_program).permit(:name, :prompt, :lookahead_days, :max_words, :schedule_enabled, :auto_publish, :publish_to_public_web, :enabled, :alert_only, :history_years,
-                                              :ai_provider_id, :tts_provider_id, :tts_voice, :internal_alert_level, :internal_alert_hours,
+                                              :ai_provider_id, :tts_provider_id, :tts_voice, :pa_intro_id, :pa_outro_id,
+                                              :internal_alert_level, :internal_alert_hours,
                                               data_sources: [], schedule_days: [], channel_ids: [], delivery_modes: [])
   end
 

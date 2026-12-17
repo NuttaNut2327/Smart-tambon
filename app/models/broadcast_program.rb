@@ -19,7 +19,9 @@ class BroadcastProgram
     "disasters" => "ภัยพิบัติที่กำลังดำเนินการ",
     "projects" => "โครงการของ อบต."
   }.freeze
-  DAYS = { "1" => "จ.", "2" => "อ.", "3" => "พ.", "4" => "พฤ.", "5" => "ศ.", "6" => "ส.", "0" => "อา." }.freeze
+  DAYS = { "1" => "วันจันทร์", "2" => "วันอังคาร", "3" => "วันพุธ", "4" => "วันพฤหัสบดี",
+           "5" => "วันศุกร์", "6" => "วันเสาร์", "0" => "วันอาทิตย์" }.freeze
+  MAX_SCHEDULE_TIMES = 6
   DEFAULT_PROMPT = <<~PROMPT.freeze
     สรุปข่าวประจำวันสำหรับประกาศเสียงตามสายของ อบต. ให้ชาวบ้านฟังเข้าใจง่าย
     - เริ่มด้วยคำทักทายและวันที่ แล้วบอกสภาพอากาศกับคุณภาพอากาศวันนี้ พร้อมคำแนะนำการดูแลตัวเอง
@@ -169,6 +171,6 @@ class BroadcastProgram
 
   def schedule_times_must_be_valid
     errors.add(:schedule_times, "รูปแบบเวลาไม่ถูกต้อง: #{@invalid_times.join(', ')} (ใช้แบบ 07:00)") if @invalid_times.present?
-    errors.add(:schedule_times, "ระบุได้ไม่เกิน 6 เวลาต่อวัน") if schedule_times.size > 6
+    errors.add(:schedule_times, "ระบุได้ไม่เกิน #{MAX_SCHEDULE_TIMES} เวลาต่อวัน") if schedule_times.size > MAX_SCHEDULE_TIMES
   end
 end

@@ -45,6 +45,17 @@ class PublicIncidentReportsController < ApplicationController
   # the secondary redirect to /liff/report/:token, where the actual form verifies the user's ID token.
   def liff_bootstrap
     state_path = params["liff.state"].to_s
+    if (tax_token = state_path[%r{\A/tax/([^/?]+)}, 1])
+      payload = Rails.application.message_verifier(:public_tax_form).verify(tax_token)
+      owner = User.find_by(organization_key: payload["organization_key"] || payload[:organization_key], role: :subdistrict_admin)
+      setting = OrganizationSetting.for(owner)
+      return head :not_found unless setting&.citizen_liff_ready?
+
+      @liff_id = setting.citizen_line_liff_id
+      @liff_report_path = liff_public_tax_form_path(token: tax_token)
+      return render(layout: false)
+    end
+
     token = state_path[%r{\A/report/([^/?]+)}, 1] || state_path[%r{\A/follow/([^/]+)/}, 1]
     return head :not_found if token.blank?
 

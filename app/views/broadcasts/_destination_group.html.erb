@@ -1,0 +1,56 @@
+<% searchable = channels.size > 6 %>
+<fieldset class="broadcast-destination-group" <%= "data-destination-filter" if searchable %>>
+  <legend><span class="material-symbols-outlined" aria-hidden="true"><%= icon %></span> <%= name %></legend>
+  <% if channels.present? %>
+    <% if searchable %>
+      <input class="broadcast-destination-search" type="search" aria-label="ค้นหา <%= name %>" placeholder="ค้นหา <%= name %>"
+             autocomplete="off" data-destination-search hidden>
+    <% end %>
+    <div class="broadcast-choice-list" data-destination-list>
+      <% channels.each do |channel| %>
+        <% selected = selected_ids.include?(channel.id) %>
+        <label class="broadcast-destination-choice" data-destination-name="<%= channel.name %>">
+          <%= check_box_tag "#{scope}[destination_ids][]", channel.id, selected, id: "#{scope}_channel_#{channel.id}",
+                            disabled: !channel.enabled? && !selected, data: { delivery_choice: channel.enabled? } %>
+          <span><%= channel.name %>
+            <% if !channel.enabled? %><small>ช่องทางปิดใช้งานอยู่</small>
+            <% elsif !%w[pa_mqtt line].include?(channel.kind) %><small><%= channel.kind_label %></small><% end %>
+          </span>
+        </label>
+      <% end %>
+    </div>
+    <% if searchable %>
+      <p class="broadcast-destination-empty" data-destination-no-results role="status" hidden>ไม่พบช่องทางที่ตรงกับคำค้น</p>
+    <% end %>
+  <% end %>
+  <% if channels.none?(&:enabled?) %>
+    <div class="broadcast-destination-empty">
+      <span>ยังไม่มีปลายทางที่เปิดใช้งาน</span>
+      <% if current_user.subdistrict_admin? %><%= link_to settings_label, settings_path, class: "button-link" %><% end %>
+    </div>
+  <% end %>
+  <% if local_assigns[:pa_form] %>
+    <div class="broadcast-pa-intro">
+      <div class="broadcast-pa-audio-summary">
+        <% BroadcastDelivery::PA_AUDIO_FIELDS.each do |field, label| %>
+          <% clip = pa_clips.find { |candidate| candidate.id.to_s == pa_form.object[field] } %>
+          <% if manage_pa_audio %><%= pa_form.hidden_field field, value: clip&.id, data: { pa_audio_value: field } %><% end %>
+          <p><%= label %> <strong data-pa-audio-current="<%= field %>" aria-live="polite"><%= clip&.name || "ไม่ใช้#{label}" %></strong></p>
+        <% end %>
+        <% if pa_form.object.is_a?(Broadcast) %>
+          <% Broadcast::PA_SPEECH_FIELDS.each do |field, label| %>
+            <% value = pa_form.object[field] %>
+            <% choice = Broadcast::PA_SPEECH_OPTIONS.fetch(field).key(value) %>
+            <% if manage_pa_audio %><%= pa_form.hidden_field field, data: { pa_speech_value: field } %><% end %>
+            <p><%= label %> <strong data-pa-speech-current="<%= field %>" aria-live="polite"><%= choice || value || "ค่าอุปกรณ์" %></strong></p>
+          <% end %>
+        <% end %>
+      </div>
+      <% if manage_pa_audio %>
+        <button type="button" class="button-link" aria-haspopup="dialog" aria-controls="broadcast-pa-audio-dialog" data-pa-audio-open hidden>
+          จัดการเสียงตามสาย
+        </button>
+      <% end %>
+    </div>
+  <% end %>
+</fieldset>

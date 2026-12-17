@@ -1,0 +1,41 @@
+<%= form_with model: record, class: "tax-form", data: { turbo: false } do |form| %>
+  <% if record.errors.any? %><div class="tax-message error"><%= record.errors.full_messages.join(" · ") %></div><% end %>
+  <section class="tax-panel"><h2>ข้อมูลภาษี</h2><div class="tax-form-grid">
+    <label>ปีภาษี (พ.ศ.) *<%= form.number_field :tax_year, required: true, min: 2500, max: 2700 %></label>
+    <label>ประเภทภาษี *<%= form.select :tax_type, TaxRecord::TAX_TYPES.map { |key, name| [name, key] }, {}, data: { tax_type: true }, required: true %></label>
+    <label>ชื่อผู้เสียภาษี *<%= form.text_field :taxpayer_name, required: true %></label>
+    <label>เบอร์ติดต่อ *<%= form.telephone_field :taxpayer_phone, required: true %></label>
+    <label>ชื่อสถานที่ / ป้าย<%= form.text_field :property_name %></label>
+    <label data-tax-fields="land">เลขที่แปลง / โฉนด<%= form.text_field :parcel_number %></label>
+    <div class="tax-type-fields wide" data-tax-fields="sign"><div class="tax-sign-heading"><h3>ข้อมูลป้าย</h3><button type="button" class="button-link" data-add-tax-sign><span class="material-symbols-outlined">add</span>เพิ่มป้าย</button></div><p>กรอกข้อมูลแต่ละป้ายหรือเลือกรูปให้ AI ช่วยวิเคราะห์ แล้วตรวจสอบผลก่อนบันทึก</p><div data-tax-sign-list>
+      <% (record.signs.presence || [{ "id" => "initial" }]).each_with_index do |item, index| %>
+        <% sign_id = item["id"].presence || (index.zero? ? "legacy" : SecureRandom.hex(6)) %>
+        <div class="tax-sign-item" data-tax-sign-item>
+          <div class="tax-sign-item-heading"><strong>ป้ายที่ <span data-tax-sign-number><%= index + 1 %></span></strong><button type="button" class="button-link" data-remove-tax-sign>ลบป้าย</button></div>
+          <%= hidden_field_tag "tax_record[sign_items][#{sign_id}][id]", sign_id %>
+          <div class="tax-sign-body"><div class="tax-sign-inputs">
+            <label>ประเภทป้าย *<%= select_tag "tax_record[sign_items][#{sign_id}][kind]", options_for_select(TaxRecord::SIGN_KINDS.map { |key, name| [name, key] }, item["kind"]), include_blank: "เลือกประเภท", required: true, data: { sign_kind: true } %></label>
+            <label>ความกว้าง (ซม.) *<%= number_field_tag "tax_record[sign_items][#{sign_id}][width_cm]", item["width_cm"], step: 0.01, min: 0.01, required: true, data: { sign_width: true } %></label>
+            <label>ความสูง (ซม.) *<%= number_field_tag "tax_record[sign_items][#{sign_id}][height_cm]", item["height_cm"], step: 0.01, min: 0.01, required: true, data: { sign_height: true } %></label>
+            <label>วันที่ติดตั้ง (เฉพาะป้ายติดตั้งปีแรก)<%= date_field_tag "tax_record[sign_items][#{sign_id}][installed_on]", item["installed_on"], data: { sign_installed_on: true } %></label>
+          </div><div class="tax-sign-media">
+            <div class="tax-sign-media-heading"><span class="material-symbols-outlined" aria-hidden="true">add_photo_alternate</span><strong>รูปป้ายและ AI</strong></div>
+            <label>เลือกรูปป้าย<%= file_field_tag "tax_record[sign_photos][#{sign_id}]", accept: TaxPhotoUploadService::ACCEPT, data: { sign_photo: true } %></label>
+            <img class="tax-sign-preview" data-sign-preview alt="ตัวอย่างรูปป้ายที่เลือก" hidden>
+            <button type="button" class="button-link" data-analyze-tax-sign data-url="<%= analyze_sign_tax_records_path %>"><span class="material-symbols-outlined">auto_awesome</span>วิเคราะห์รูปป้าย</button>
+            <small data-sign-analysis-status>AI ช่วยระบุประเภทจากรูป ส่วนขนาดจริงกรุณาตรวจสอบ</small>
+            <% record.photos.select { |photo| photo["sign_id"] == sign_id || (index.zero? && photo["sign_id"].blank?) }.each do |photo| %><label class="tax-photo-item"><%= image_tag photo_tax_record_path(record, photo["id"], variant: "thumb"), alt: photo["filename"] %><span><input type="checkbox" name="tax_record[remove_photo_ids][]" value="<%= photo["id"] %>"> ลบรูปนี้</span></label><% end if record.persisted? %>
+          </div></div>
+          <div class="tax-sign-estimate"><span>ภาษีประมาณการป้ายนี้</span><strong data-sign-estimate>—</strong></div>
+        </div>
+      <% end %>
+    </div><small>คำนวณจากพื้นที่ ÷ 500 × อัตราประเภทป้าย ขั้นต่ำ 200 บาทต่อป้าย หากระบุวันที่ติดตั้งในปีภาษีจะคิดตามไตรมาส</small></div>
+    <div class="tax-type-fields wide" data-tax-fields="land"><h3>ข้อมูลที่ดินและสิ่งปลูกสร้าง</h3><div class="tax-form-grid"><label>การใช้ประโยชน์ *<%= form.select :land_use, TaxRecord::LAND_USES.map { |key, name| [name, key] }, { include_blank: "เลือกการใช้ประโยชน์" }, required: true %></label><label>เนื้อที่ดิน (ตารางวา) *<%= form.number_field :land_area_sqw, step: 0.01, min: 0.01, required: true %></label><label>พื้นที่สิ่งปลูกสร้าง (ตร.ม.)<%= form.number_field :building_area_sqm, step: 0.01, min: 0 %></label><label>ราคาประเมินที่ดิน (บาท) ถ้าทราบ<%= form.number_field :land_appraised_value, step: 0.01, min: 0 %></label><label>ราคาประเมินสิ่งปลูกสร้าง (บาท) ถ้าทราบ<%= form.number_field :building_appraised_value, step: 0.01, min: 0 %></label><label class="tax-checkbox"><%= form.check_box :primary_residence %> เป็นที่อยู่อาศัยหลัก</label><div class="wide tax-photo-field"><label>รูปภาพที่ดินหรือสิ่งปลูกสร้าง<%= form.file_field :photos, multiple: true, accept: TaxPhotoUploadService::ACCEPT %></label><small>แนบได้สูงสุด 8 รูป รองรับ JPG, PNG และ WebP ไม่เกิน 10 MB ต่อรูป</small><% if record.persisted? && record.photos.any? %><div class="tax-photo-grid"><% record.photos.select { |photo| photo["sign_id"].blank? }.each do |photo| %><label class="tax-photo-item"><%= image_tag photo_tax_record_path(record, photo["id"], variant: "thumb"), alt: photo["filename"], loading: "lazy" %><span><input type="checkbox" name="tax_record[remove_photo_ids][]" value="<%= photo["id"] %>"> ลบรูปนี้</span></label><% end %></div><% end %></div></div></div>
+    <div class="wide tax-location-picker" data-location-picker data-lat-input="#tax_record_latitude" data-lon-input="#tax_record_longitude" data-name-input="#tax_record_address" data-zoom="13"><div data-location-map class="tax-map"></div><p data-location-status>คลิกบนแผนที่เพื่อระบุตำแหน่งที่จัดเก็บภาษี</p><button type="button" class="button-link" data-location-current>ใช้ตำแหน่งปัจจุบัน</button></div>
+    <label class="wide">ที่อยู่สถานที่ *<%= form.text_field :address, required: true, data: { tax_address: true } %><small data-tax-address-status>เลือกจุดบนแผนที่หรือกรอกที่อยู่เพื่อค้นหาหมุด</small></label>
+    <label>ละติจูด<%= form.number_field :latitude, step: :any, min: -90, max: 90 %></label><label>ลองจิจูด<%= form.number_field :longitude, step: :any, min: -180, max: 180 %></label>
+    <label class="wide">หมายเหตุ<%= form.text_area :notes, rows: 3 %></label>
+  </div></section>
+  <section class="tax-panel"><h2>การตรวจสอบและชำระ</h2><p>ภาษีป้ายคำนวณยอดประเมินจากข้อมูลทุกป้ายโดยอัตโนมัติ กำหนดชำระใช้ค่าจากกำหนดการของปีภาษีนี้</p><div class="tax-form-grid"><label>สถานะรับเรื่อง<%= form.select :review_status, TaxRecord::REVIEW_STATUSES.map { |key, name| [name, key] } %></label><label><span data-tax-assessed-label>ยอดประเมิน (บาท)</span><%= form.number_field :assessed_amount, step: 0.01, min: 0, data: { tax_assessed_amount: true } %><small data-tax-assessed-hint hidden>คำนวณจากข้อมูลป้ายด้านบน</small></label><label>ค่าปรับ (บาท)<%= form.number_field :fine_amount, step: 0.01, min: 0 %></label><label>ชำระแล้ว (บาท)<%= form.number_field :paid_amount, step: 0.01, min: 0 %></label><label>วันที่ชำระ<%= form.date_field :paid_on %></label></div></section>
+  <div class="tax-form-actions"><%= form.button class: "button-link primary" do %><span class="material-symbols-outlined">save</span>บันทึกข้อมูล<% end %><% if record.new_record? %><button type="button" class="button-link" data-tax-entry-close>ยกเลิก</button><% else %><%= link_to "ยกเลิก", tax_record_path(record), class: "button-link" %><% end %></div>
+<% end %>

@@ -5,12 +5,45 @@ class OrganizationSettingsController < ApplicationController
   skip_before_action :authenticate_user!, only: :logo
   skip_before_action :require_access_configuration!, only: :logo
   before_action :require_organization_admin!, except: :logo
-  before_action :set_setting, except: :logo
+  before_action :set_setting, except: %i[logo pa_channels create_pa_channel update_pa_channel destroy_pa_channel]
+  before_action :set_pa_subdistrict_code, only: %i[pa_channels create_pa_channel update_pa_channel]
 
   def show; end
 
   def public_reporting
     render :show
+  end
+
+  def pa_channels = render_pa_channels
+
+  def create_pa_channel
+    fields = params.require(:notification_channel).permit(:name)
+    channel = pa_channel_scope.new(fields.merge(tags: ["broadcast"], created_by: current_user.username))
+    unless @pa_subdistrict_code
+      channel.errors.add(:base, "ไม่พบรหัสตำบลของหน่วยงาน กรุณาตรวจการตั้งค่าพื้นที่ดูแลก่อนเพิ่มช่อง")
+      return render_pa_channels(status: :unprocessable_entity, channel:)
+    end
+    return render_pa_channels(status: :unprocessable_entity, channel:) unless channel.valid?(:new_pa_channel)
+
+    channel.target = PaChannelSequence.next_topic(@pa_subdistrict_code)
+    save_pa_channel(channel)
+  end
+
+  def update_pa_channel
+    channel = pa_channel_scope.where(id: params[:id]).first
+    return head :not_found unless channel
+
+    channel.assign_attributes(pa_channel_params)
+    save_pa_channel(channel)
+  end
+
+  def destroy_pa_channel
+    channel = pa_channel_scope.where(id: params[:id]).first
+    return head :not_found unless channel
+
+    PaChannelSequence.preserve_topic_number(channel.target)
+    channel.destroy
+    redirect_to pa_channels_organization_settings_path, notice: "ลบช่องเสียงตามสาย #{channel.name} แล้ว", status: :see_other
   end
 
   def update
@@ -82,6 +115,44 @@ class OrganizationSettingsController < ApplicationController
   end
 
   private
+
+  def pa_channel_scope = NotificationChannel.for_organization(current_user.organization_key).where(kind: "pa_mqtt")
+
+  def pa_channel_params
+    params.require(:notification_channel).permit(:name, :pa_status_topic, :enabled)
+  end
+
+  def set_pa_subdistrict_code
+    # For shared accounts, use the subdistrict that owns the organization.
+    owner_id = current_user.organization_key.to_s[/\Asubdistrict:([0-9]+)\z/, 1] || current_user.subdistrict_id
+    unless owner_id
+      area_ids = current_user.accessible_subdistrict_ids
+      owner_id = area_ids.first if area_ids.one?
+    end
+    code = Subdistrict.find_by(id: owner_id)&.code if owner_id
+    @pa_subdistrict_code = code if code&.match?(/\A[0-9]{6,}\z/)
+  end
+
+  def save_pa_channel(channel)
+    channel.updated_by = current_user.username
+    saved = channel.save
+    if request.format.json?
+      return render json: { enabled: channel.enabled? } if saved
+
+      return render json: { message: channel.errors.full_messages.join(" · ") }, status: :unprocessable_entity
+    end
+    return render_pa_channels(status: :unprocessable_entity, channel:) unless saved
+
+    redirect_to pa_channels_organization_settings_path, notice: "บันทึกช่องเสียงตามสาย #{channel.name} แล้ว"
+  end
+
+  def render_pa_channels(status: :ok, channel: nil)
+    @pa_channels = pa_channel_scope.asc(:name).to_a
+    @pa_clips = BroadcastIntro.for_organization(current_user.organization_key).in_library.asc(:name).to_a
+    @pa_channels.map! { |saved| saved.id == channel.id ? channel : saved } if channel&.persisted?
+    @new_pa_channel = channel&.new_record? ? channel : NotificationChannel.new(kind: "pa_mqtt")
+    render :pa_channels, status:
+  end
 
   def require_organization_admin!
     return if current_user.subdistrict_admin?

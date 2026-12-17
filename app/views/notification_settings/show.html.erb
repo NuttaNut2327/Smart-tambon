@@ -1,7 +1,7 @@
 <%= stylesheet_link_tag "notifications", "data-turbo-track": "reload" %>
 <% secret_label = ->(name) { { "settings" => "ใช้ค่าจากหน้าตั้งค่า", "env" => "ใช้ค่าจาก .env" }.fetch(@setting.secret_source(name), "ยังไม่ได้กำหนด") } %>
 <% webhook_url = @setting.base_url ? "#{@setting.base_url}#{line_webhook_path}" : line_webhook_url %>
-<%= render layout: "settings/frame", locals: { title: "การแจ้งเตือนส่วนกลาง", kicker: "สำหรับผู้ดูแลระบบ (Super admin)", description: "บัญชี LINE OA บอท Telegram และ Signal gateway ที่ทุก อบต. ใช้ส่งแจ้งเตือนเข้ากลุ่ม — แต่ละ อบต. ใส่ Group ID ของตัวเองได้ที่ ตั้งค่าระบบ → ช่องทางแจ้งเตือน", active: :notifications } do %>
+<%= render layout: "settings/frame", locals: { title: "การแจ้งเตือนส่วนกลาง", kicker: "สำหรับผู้ดูแลระบบ (Super admin)", description: "ตั้งค่าบริการแจ้งเตือนที่ใช้ร่วมกัน แต่ละ อบต. กำหนดกลุ่มรับข้อความและจุดกระจายเสียงได้ในแท็บช่องทางแจ้งเตือน", active: :notifications } do %>
   <%= form_with model: @setting, url: notification_settings_path, method: :patch, class: "settings-form" do |form| %>
     <% if @setting.errors.any? %><div class="form-errors"><% @setting.errors.full_messages.each do |message| %><p><%= message %></p><% end %></div><% end %>
 
@@ -28,6 +28,41 @@
         <label class="settings-switch span-2"><%= form.check_box :line_reply_group_id %><span><b>ให้บอทตอบ Group ID เมื่อถูกเชิญเข้ากลุ่ม</b><small>การตอบกลับ (reply) ไม่นับโควตาข้อความของ LINE OA</small></span></label>
       </div>
       <div class="settings-actions"><%= button_tag type: "submit", form: "test-line-form", class: "button-link" do %><span class="material-symbols-outlined">network_check</span>ทดสอบการเชื่อมต่อ LINE OA<% end %></div>
+    </section>
+
+    <section class="settings-card" id="settings-pa-mqtt">
+      <header><span class="material-symbols-outlined">cell_tower</span><div><h2>MQTT Server สำหรับเสียงตามสาย</h2><p>ใช้บัญชีที่มีสิทธิ์ส่งคำสั่ง (Publish) ไปยัง Topic ของ Raspberry Pi แต่ละจุดกระจายเสียง</p></div></header>
+      <div class="settings-grid">
+        <label>Host
+          <%= form.text_field :pa_mqtt_host, placeholder: "เช่น mqtts://mqtt.example.go.th", autocapitalize: "none", spellcheck: false %>
+          <small>ใส่ mqtts:// เพื่อใช้ TLS อัตโนมัติ หรือกรอกเฉพาะชื่อโฮสต์หรือ IP เว้นว่างเพื่อใช้ MQTT_URL ของระบบ</small>
+        </label>
+        <label>Port
+          <%= form.number_field :pa_mqtt_port, min: 1, max: 65_535 %>
+          <small>ถ้าใส่พอร์ตใน Host แล้ว ให้เว้นว่างหรือระบุค่าเดียวกัน ค่าเริ่มต้นคือ 8883 เมื่อใช้ TLS หรือ 1883 เมื่อปิด TLS</small>
+        </label>
+        <label class="settings-switch span-2"><%= form.check_box :pa_mqtt_tls, checked: @setting.pa_mqtt_uses_tls? %><span><b>ใช้ TLS (MQTTS)</b><small>เปิดอัตโนมัติเมื่อ Host ขึ้นต้นด้วย mqtts://</small></span></label>
+        <label class="settings-switch span-2">
+          <%= form.check_box :pa_mqtt_verify_server, checked: @setting.pa_mqtt_verify_server != false %>
+          <span><b>ตรวจสอบใบรับรองเซิร์ฟเวอร์ (SSL Secure)</b><small>มีผลเมื่อเปิด TLS และระบุ Host ในการ์ดนี้ เมื่อปิด ระบบยังเข้ารหัส แต่จะข้ามการตรวจใบรับรองและชื่อเซิร์ฟเวอร์ ควรปิดเฉพาะตอนทดสอบ</small></span>
+        </label>
+        <label>Username
+          <%= form.text_field :pa_mqtt_username, autocomplete: "off", autocapitalize: "none", spellcheck: false %>
+        </label>
+        <div class="settings-field">
+          <%= form.label :pa_mqtt_password, "Password" %>
+          <%= form.password_field :pa_mqtt_password, value: nil, autocomplete: "new-password", placeholder: (@setting.pa_mqtt_password? ? "บันทึกรหัสผ่านแล้ว" : "ยังไม่ได้กำหนด") %>
+          <small>จัดเก็บแบบเข้ารหัส เว้นว่างเพื่อคงรหัสผ่านเดิม</small>
+          <% if @setting.pa_mqtt_password? %>
+            <label class="settings-check"><%= check_box_tag "notification_setting[clear_pa_mqtt_password]", "1" %> ลบรหัสผ่านที่บันทึก</label>
+          <% end %>
+        </div>
+      </div>
+      <div class="settings-actions">
+        <%= button_tag type: "button", class: "button-link", aria: { haspopup: "dialog", controls: "mqtt-test-dialog" }, data: { mqtt_test_url: test_mqtt_notification_settings_path } do %>
+          <span class="material-symbols-outlined">network_check</span>ทดสอบการเชื่อมต่อ MQTT
+        <% end %>
+      </div>
     </section>
 
     <section class="settings-card">
@@ -62,6 +97,17 @@
     <div class="settings-actions"><%= form.submit "บันทึกการตั้งค่าการแจ้งเตือน", class: "button-link primary" %><% if @setting.updated_by %><small>แก้ไขล่าสุดโดย <%= @setting.updated_by %></small><% end %></div>
   <% end %>
   <%= form_with url: test_line_notification_settings_path, method: :post, id: "test-line-form" do %><% end %>
+
+  <dialog id="mqtt-test-dialog" class="settings-confirm-dialog settings-mqtt-test-dialog" aria-labelledby="mqtt-test-title" aria-describedby="mqtt-test-message">
+    <div class="settings-mqtt-test-content" role="status">
+      <span class="material-symbols-outlined" aria-hidden="true" data-mqtt-test-icon>sync</span>
+      <h2 id="mqtt-test-title">ทดสอบการเชื่อมต่อ MQTT</h2>
+      <p id="mqtt-test-message" hidden></p>
+    </div>
+    <form method="dialog" class="settings-confirm-dialog-actions">
+      <button type="submit" class="button-link primary" autofocus>ปิด</button>
+    </form>
+  </dialog>
 
   <section class="settings-card">
     <header><span class="material-symbols-outlined">groups</span><div><h2>กลุ่ม LINE ที่บอทอยู่</h2><p>บันทึกจาก Webhook เมื่อบอทถูกเชิญเข้า/ออกจากกลุ่ม · ช่องทางที่ทุก อบต. ตั้งไว้: <%= NotificationChannel::KINDS.map { |kind, info| "#{info[:label]} #{@channel_counts[kind].to_i}" }.join(" · ") %></p></div></header>

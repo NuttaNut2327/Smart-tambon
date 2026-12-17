@@ -49,6 +49,9 @@ Rails.application.routes.draw do
   get "liff/follow/:token/:incident_id", to: "public_incident_reports#liff_follow", as: :liff_follow_public_incident_report
   post "liff/follow/:token/:incident_id", to: "public_incident_reports#follow_existing", as: :follow_existing_public_incident_report
   get "liff", to: "public_incident_reports#liff_bootstrap", as: :liff_bootstrap
+  get "liff/tax/:token", to: "public_tax_forms#show", as: :liff_public_tax_form
+  post "liff/tax/:token", to: "public_tax_forms#create"
+  get "tax/submit/:token", to: "public_tax_forms#show", as: :public_tax_form
   get "report/:token/reverse_geocode", to: "public_incident_reports#reverse_geocode", as: :reverse_geocode_public_incident_report
   get "report/:token/similar_incidents", to: "public_incident_reports#similar_incidents", as: :similar_incidents_public_incident_report
   post "report/:token/similar_incidents/:incident_id/confirm", to: "public_incident_reports#confirm_similar_incident", as: :confirm_similar_incident_public_incident_report
@@ -133,6 +136,7 @@ Rails.application.routes.draw do
   end
   resource :notification_settings, only: %i[show update] do
     post :test_line
+    post :test_mqtt
   end
   resources :notification_channels, except: :show do
     post :test, on: :member
@@ -162,6 +166,10 @@ Rails.application.routes.draw do
   end
   resource :organization_settings, only: %i[show update] do
     get :public_reporting
+    get :pa_channels
+    post "pa_channels", action: :create_pa_channel, as: :create_pa_channel
+    patch "pa_channels/:id", action: :update_pa_channel, as: :pa_channel
+    delete "pa_channels/:id", action: :destroy_pa_channel, as: :destroy_pa_channel
     post :regenerate_public_link
     post :test_citizen_line
     get :public_report_qr
@@ -172,6 +180,7 @@ Rails.application.routes.draw do
   resources :broadcast_programs, except: :show do
     post :run, on: :member
   end
+  resources :broadcast_intros, only: %i[index create show destroy]
   resources :broadcasts, only: %i[index show update destroy] do
     member do
       post :regenerate
@@ -200,6 +209,12 @@ Rails.application.routes.draw do
   resources :projects, except: :show do
     get "photos/:photo_id(/:variant)", action: :photo, on: :member, as: :photo, constraints: { variant: /thumb/ }
   end
+  resources :tax_records do
+      post :analyze_sign, on: :collection
+    get "photos/:photo_id(/:variant)", action: :photo, on: :member, as: :photo, constraints: { variant: /thumb/ }
+  end
+  get "tax_settings/:year/:tax_type", to: "tax_year_settings#edit", as: :edit_tax_year_setting
+  patch "tax_settings/:year/:tax_type", to: "tax_year_settings#update", as: :tax_year_setting
   authenticated :user do
     root "dashboard#index", as: :authenticated_root
   end
