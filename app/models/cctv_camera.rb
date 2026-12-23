@@ -29,9 +29,10 @@ class CctvCamera
 
   index({ user_id: 1, updated_at: -1 })
   index({ subdistrict_id: 1 })
-  # Partial, so cameras without a mapping never conflict with each other.
+  # Partial, so cameras without a mapping never conflict with each other. The planner uses the index for an equality
+  # lookup only with a comparison here, not with $type.
   index({ gunpai_node_id: 1, gunpai_camera_id: 1 },
-        { unique: true, partial_filter_expression: { gunpai_camera_id: { "$type" => "string" } } })
+        { unique: true, partial_filter_expression: { gunpai_camera_id: { "$gt" => "" } } })
 
   # Set by the controller so location can be checked against the editor's area.
   attr_accessor :acting_user

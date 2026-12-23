@@ -72,6 +72,15 @@ class CctvCameraTest < ActiveSupport::TestCase
     assert_nil CctvCamera.for_gunpai(nil, REF)
   end
 
+  test "looking up a mapping uses its index" do
+    create_cctv_camera(gunpai_node_id: @node.id, gunpai_camera_id: REF)
+    [REF, { "$in" => [REF, "other"] }].each do |ref|
+      plan = CctvCamera.where(gunpai_node_id: @node.id, gunpai_camera_id: ref).explain.dig("queryPlanner", "winningPlan").to_json
+      assert_includes plan, "gunpai_node_id_1_gunpai_camera_id_1", ref.inspect
+      assert_not_includes plan, "COLLSCAN"
+    end
+  end
+
   test "a linked camera must be in the node's subdistrict" do
     camera = build_camera(gunpai_node_id: @node.id, gunpai_camera_id: REF, longitude: 101.05)
     assert_not camera.valid?
