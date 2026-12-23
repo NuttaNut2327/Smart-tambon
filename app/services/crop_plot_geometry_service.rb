@@ -21,14 +21,24 @@ class CropPlotGeometryService
   end
 
   def self.overlap_rai(plot_geometry, impact_geometry)
+    overlap(plot_geometry, impact_geometry)&.fetch(:area_rai) || 0.0
+  end
+
+  def self.overlap(plot_geometry, impact_geometry)
     sql = ActiveRecord::Base.sanitize_sql_array([<<~SQL.squish, plot_geometry.to_json, impact_geometry.to_json])
-      SELECT ST_Area(ST_Intersection(
-        ST_SetSRID(ST_GeomFromGeoJSON(?), 4326),
-        ST_SetSRID(ST_GeomFromGeoJSON(?), 4326)
-      )::geography) / 1600 AS area_rai
+      WITH shapes AS (
+        SELECT ST_CollectionExtract(ST_Intersection(
+          ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON(?), 4326)),
+          ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON(?), 4326))
+        ), 3) AS shape
+      )
+      SELECT ST_Area(shape::geography) / 1600 AS area_rai,
+             ST_AsGeoJSON(shape, 6) AS geometry
+      FROM shapes WHERE NOT ST_IsEmpty(shape)
     SQL
-    ActiveRecord::Base.connection.select_value(sql).to_f
+    row = ActiveRecord::Base.connection.select_one(sql)
+    row && { area_rai: row["area_rai"].to_f, geometry: JSON.parse(row["geometry"]) }
   rescue ActiveRecord::StatementInvalid
-    0.0
+    nil
   end
 end

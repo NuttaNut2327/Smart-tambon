@@ -56,6 +56,7 @@ class IncidentsController < ApplicationController
     coverage_ratio = params[:coverage_ratio].to_f.clamp(0, 1)
     sensor_metrics = {}
     selected_wkt = nil
+    selected_impact_geometry = nil
     boundary = current_user.access_boundary
     if params[:geometry].present? && boundary.present?
       connection = ActiveRecord::Base.connection
@@ -70,10 +71,12 @@ class IncidentsController < ApplicationController
         SELECT
           ST_Area(ST_CollectionExtract(ST_Intersection(selected, boundary), 3)::geography) / 1000000.0 AS selected_area,
           ST_Area(ST_CollectionExtract(boundary, 3)::geography) / 1000000.0 AS boundary_area,
-          ST_AsText(ST_CollectionExtract(ST_Intersection(selected, boundary), 3)) AS selected_wkt
+          ST_AsText(ST_CollectionExtract(ST_Intersection(selected, boundary), 3)) AS selected_wkt,
+          ST_AsGeoJSON(ST_CollectionExtract(ST_Intersection(selected, boundary), 3)) AS selected_geojson
         FROM shapes
       SQL
       selected_wkt = area_result["selected_wkt"]
+      selected_impact_geometry = JSON.parse(area_result["selected_geojson"]) if area_result["selected_geojson"].present?
       area_sq_km = area_result["selected_area"].to_f
       boundary_area_sq_km = area_result["boundary_area"].to_f
       coverage_ratio = boundary_area_sq_km.positive? ? (area_sq_km / boundary_area_sq_km).clamp(0, 1) : 0
@@ -159,11 +162,13 @@ class IncidentsController < ApplicationController
       category = { "teams" => "teams", "consumables" => "consumables" }.fetch(source_type, "resources")
       { category: category, name: name, unit: unit, required: required, available: available, sufficient: available >= required }
     end
+    selected_impact_geometry ||= params[:geometry].to_unsafe_h if params[:geometry].respond_to?(:to_unsafe_h) && boundary.blank?
+    crop_impact = CropImpactAssessmentService.new(user: current_user, geometry: selected_impact_geometry).call
     render json: {
       area_sq_km: area_sq_km.round(3), coverage_ratio: coverage_ratio.round(4),
       affected_people: affected_people, affected_households: affected_households,
       affected_villages: affected_villages, disaster_type: disaster_type,
-      rule_names: rules.map(&:name), resources: resources,
+      rule_names: rules.map(&:name), resources: resources, crop_impact: crop_impact,
       available_rules: candidate_rules.map { |rule| { id: rule.id.to_s, name: rule.name, matched: rule.in?(matched_rules) } },
       selected_rule_id: selected_rule&.id&.to_s,
       evaluated_rule_count: candidate_rules.size, matched_rule_count: matched_rules.size

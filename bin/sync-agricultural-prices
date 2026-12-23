@@ -1,0 +1,10 @@
+#!/bin/sh
+set -u
+
+while true; do
+  if bundle exec rails agricultural_market_prices:sync; then
+    sleep 86400
+  else
+    sleep 3600
+  fi
+done

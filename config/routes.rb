@@ -37,6 +37,7 @@ Rails.application.routes.draw do
   resources :crop_plots, only: %i[index new create edit update destroy] do
     member { post :crop_cycles, action: :add_crop_cycle }
     member { patch "crop_cycles/:cycle_id", action: :update_crop_cycle, as: :crop_cycle }
+    member { delete "crop_cycles/:cycle_id", action: :destroy_crop_cycle, as: :delete_crop_cycle }
     member { get "photos/:photo_id(/:variant)", action: :photo, as: :photo, constraints: { variant: /thumb/ } }
   end
   get "disasters/:incident_id/crop_impact", to: "crop_impacts#show", as: :disaster_crop_impact
