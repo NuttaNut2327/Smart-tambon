@@ -21,7 +21,7 @@ module Api
         description: activity.description.to_s.truncate(240),
         latitude: activity.latitude, longitude: activity.longitude,
         cover_url: cover && incident_photo_path(activity, cover["id"], variant: "thumb"),
-        url: activities_path(filter: activity.status == "completed" ? "finished" : "current", anchor: "activity-#{activity.id}")
+        url: activities_path(filter: activity.activity_phase, anchor: "activity-#{activity.id}")
       }
     end
   end

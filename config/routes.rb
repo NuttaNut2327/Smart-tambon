@@ -114,9 +114,7 @@ Rails.application.routes.draw do
   get "imported_datasets/:id/export(.:format)", to: "imported_datasets#export", constraints: { format: /xlsx|pdf/ }, as: :export_imported_dataset
   resources :place_imports, only: :create
   resources :cctv_cameras, except: :show
-  resources :activities do
-    patch :acknowledge, on: :member
-  end
+  resources :activities
   get "ai", to: "ai_assistant#index", as: :ai_assistant
   namespace :ai do
     resources :sessions, only: %i[index show create update destroy] do

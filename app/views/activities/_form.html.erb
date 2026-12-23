@@ -17,7 +17,7 @@
               <label>เริ่ม<%= form.datetime_local_field :starts_at, value: datetime_value.(activity.starts_at), required: true %></label>
               <label>สิ้นสุด<%= form.datetime_local_field :ends_at, value: datetime_value.(activity.ends_at), required: true %></label>
             </div>
-            <small>เมื่อถึงเวลาสิ้นสุด สถานะจะเปลี่ยนเป็น "สิ้นสุดแล้ว" โดยอัตโนมัติ</small>
+            <small>เมื่อถึงเวลาสิ้นสุด สถานะจะเปลี่ยนเป็น "สิ้นสุด" โดยอัตโนมัติ</small>
             <label>ผู้จัด/หน่วยงานรับผิดชอบ<%= form.text_field :organizer, placeholder: "เช่น อบต.ป่ากลาง ร่วมกับวัดป่ากลาง" %></label>
             <label>จำนวนผู้ร่วมงานโดยประมาณ (คน)<%= form.number_field :expected_attendees, min: 0, step: 1 %></label>
             <div class="activity-period-fields">
