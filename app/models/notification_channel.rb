@@ -20,7 +20,8 @@ class NotificationChannel
     "disaster.created" => "ภัยพิบัติใหม่",
     "activity.created" => "กิจกรรมใหม่",
     "announcement" => "ประกาศ/ข้อความทั่วไป",
-    "broadcast" => "ข่าวประชาสัมพันธ์/เสียงตามสาย"
+    "broadcast" => "ข่าวประชาสัมพันธ์/เสียงตามสาย",
+    "camera_alert.created" => "แจ้งเตือนจากกล้อง (ยังไม่ยืนยัน)"
   }.freeze
 
   field :organization_key, type: String

@@ -39,11 +39,12 @@ class CameraAlert
   field :decided_by, type: String
   field :decided_by_user_id, type: Integer
   field :decided_at, type: Time
-  field :duty_notified_at, type: Time
+  field :duty_notified_at, type: Time # When the after-hours message was queued. Nil again when it reached no channel.
   field :histories, type: Array, default: []
 
   index({ node_id: 1, event_id: 1 }, { unique: true })
   index({ organization_key: 1, status: 1, occurred_at: -1, _id: -1 })
+  index({ node_id: 1, duty_notified_at: 1 })
   index({ received_at: 1 }, { partial_filter_expression: { image_key: { "$type" => "string" } } })
 
   validates :node_id, :organization_key, :event_id, :occurred_at, :received_at, presence: true

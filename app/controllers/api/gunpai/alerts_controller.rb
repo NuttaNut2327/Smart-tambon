@@ -3,6 +3,8 @@ module Api
     class AlertsController < BaseController
       def create
         result = CameraAlerts::Ingest.call(node: current_node, payload:)
+        # First, because a failure below makes the edge repeat the alert, and a duplicate is never announced.
+        CameraAlerts::DutyNotifier.call(result.alert) unless result.duplicate
         mark_node_seen!
         render json: { status: result.duplicate ? "duplicate" : "accepted", id: result.alert.id.to_s },
                status: result.duplicate ? :ok : :created

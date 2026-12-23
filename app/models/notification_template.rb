@@ -30,10 +30,12 @@ class NotificationTemplate
     "citizen.acknowledged" => "เจ้าหน้าที่รับเรื่องแล้ว",
     "citizen.completed" => "ดำเนินการเสร็จสิ้นแล้ว"
   }.freeze
-  TAGS = NotificationChannel::TAGS.merge(CITIZEN_TAGS).freeze
+  # The camera alert text is fixed, so no template can remove its "unconfirmed" prefix.
+  STAFF_TAGS = NotificationChannel::TAGS.except("camera_alert.created").freeze
+  TAGS = STAFF_TAGS.merge(CITIZEN_TAGS).freeze
   TAG_GROUPS = {
     "ข้อความแจ้งความคืบหน้าสำหรับประชาชน" => CITIZEN_TAGS,
-    "ข้อความแจ้งเตือนสำหรับกลุ่มเจ้าหน้าที่" => NotificationChannel::TAGS
+    "ข้อความแจ้งเตือนสำหรับกลุ่มเจ้าหน้าที่" => STAFF_TAGS
   }.freeze
 
   DEFAULTS = {
