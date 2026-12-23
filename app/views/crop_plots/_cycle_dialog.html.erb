@@ -1,0 +1,19 @@
+<dialog class="crop-cycle-dialog" data-crop-cycle-dialog>
+  <div class="crop-dialog-heading"><h2 data-crop-cycle-title>เพิ่มข้อมูลผลผลิต</h2><button type="button" data-crop-cycle-close aria-label="ปิด">×</button></div>
+  <form method="post" data-crop-cycle-form>
+    <input type="hidden" name="authenticity_token" value="<%= form_authenticity_token %>">
+    <input type="hidden" name="_method" value="patch" data-crop-cycle-method disabled>
+    <div class="crop-cycle-dialog-body">
+      <p data-crop-cycle-plot-name></p>
+      <label>กิจกรรมในแปลง *<select name="crop_cycle[activity_id]" data-crop-activity-select required><option value="">เลือกกิจกรรมก่อน</option></select></label>
+      <label>สินค้าที่ใช้เทียบราคา *<select name="crop_cycle[crop_selection]" data-crop-selection required><option value="">เลือกสินค้าจากฐานข้อมูลราคา</option><% @price_products.each do |name, unit| %><option value="<%= name %>" data-price-unit="<%= unit %>"><%= name %> (<%= unit %>)</option><% end %></select></label>
+      <label data-crop-season-field>ฤดูเพาะปลูก<select name="crop_cycle[season]"><option value="">ไม่ระบุ</option><option value="ฤดูฝน">ฤดูฝน</option><option value="ฤดูร้อน">ฤดูร้อน</option><option value="ฤดูหนาว">ฤดูหนาว</option></select></label>
+      <label><span data-crop-start-label>วันที่เริ่ม *</span><input name="crop_cycle[planted_on]" type="date" required></label>
+      <label><span data-crop-end-label>วันที่คาดว่าจะสิ้นสุด</span><input name="crop_cycle[expected_harvest_on]" type="date"></label>
+      <label><span data-crop-yield-label>ผลผลิตคาดการณ์ (กก./ไร่) *</span><input name="crop_cycle[expected_yield]" type="number" min="0.01" max="1000000" step="0.01" required placeholder="ใช้ประเมินมูลค่าความเสียหาย"></label>
+      <label><span data-crop-price-label>ราคาอ้างอิง (บาท/กก.) *</span><input name="crop_cycle[reference_price]" type="number" min="0.01" max="1000000" step="0.01" required placeholder="ใช้เมื่อไม่มีราคาตลาดล่าสุด"></label>
+      <label>สถานะ<select name="crop_cycle[status]" data-crop-cycle-status><% CropPlot::STATUSES.each do |value, label| %><option value="<%= value %>"><%= label %></option><% end %></select></label>
+    </div>
+    <div class="crop-dialog-actions"><button type="button" class="button-link" data-crop-cycle-close>ยกเลิก</button><button type="submit" class="button-link primary"><span class="material-symbols-outlined" aria-hidden="true">save</span>บันทึกข้อมูลผลผลิต</button></div>
+  </form>
+</dialog>

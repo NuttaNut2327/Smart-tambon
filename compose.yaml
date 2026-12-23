@@ -99,6 +99,7 @@ services:
       WEATHER_ADMIN_API_KEY: ${WEATHER_ADMIN_API_KEY:-}
       # GISTDA Disaster Open API system key (fallback when the settings page has none; each อบต. may set its own)
       GISTDA_API_KEY: ${GISTDA_API_KEY:-}
+      NABC_API_TOKEN: ${NABC_API_TOKEN:-}
     extra_hosts: ["host.docker.internal:host-gateway"]
     ports: ["3000:3000"]
     volumes: [.:/rails, bundle_data:/usr/local/bundle]
@@ -107,6 +108,18 @@ services:
       mongo: { condition: service_healthy }
       minio_setup: { condition: service_completed_successfully }
       mqtt: { condition: service_healthy }
+  agricultural_price_sync:
+    image: smart-tambon-web:latest
+    command: sh bin/sync-agricultural-prices
+    restart: unless-stopped
+    environment:
+      SKIP_DB_PREPARE: "1"
+      DATABASE_URL: postgis://smart_city:smart_city@db:5432/smart_city_development
+      RAILS_ENV: development
+      NABC_API_TOKEN: ${NABC_API_TOKEN:-}
+    volumes: [.:/rails, bundle_data:/usr/local/bundle]
+    depends_on:
+      web: { condition: service_started }
   mqtt_listener:
     image: smart-tambon-web:latest
     command: bin/rails mqtt:listen

@@ -1,8 +1,11 @@
 <div class="crop-repeat-item" data-crop-activity-row>
+  <%= hidden_field_tag "crop_plot[farm_activities][#{index}][id]", row["id"].presence || (index == "__INDEX__" ? "__ACTIVITY_ID__" : @plot.persisted? ? "legacy-#{index}" : SecureRandom.uuid), data: { crop_activity_id: true } %>
   <div class="crop-repeat-heading"><div class="crop-repeat-title"><span class="crop-repeat-number" data-crop-row-number></span><strong data-crop-row-summary>กิจกรรมใหม่</strong></div><div class="crop-repeat-actions"><button type="button" class="button-link" data-crop-toggle-row aria-expanded="true"><span class="material-symbols-outlined" aria-hidden="true">edit</span><span data-crop-toggle-label>ย่อรายการ</span></button><button type="button" class="button-link" data-crop-remove-row aria-label="ลบกิจกรรม"><span class="material-symbols-outlined" aria-hidden="true">delete</span>ลบ</button></div></div>
   <div class="crop-form-grid" data-crop-row-body>
     <label>หมวดหมู่<%= select_tag "crop_plot[farm_activities][#{index}][category]", options_for_select(["ทำนา", "ทำไร่", "ทำสวน", "เลี้ยงสัตว์", "เพาะเลี้ยงสัตว์น้ำ", "เกษตรอื่น ๆ"], row["category"]), include_blank: "เลือกหมวดหมู่", data: { crop_activity_category: true } %></label>
-    <label>ชนิดพืชหรือสัตว์<%= text_field_tag "crop_plot[farm_activities][#{index}][kind]", row["kind"], placeholder: "เช่น ข้าวหอมมะลิ ทุเรียน โคเนื้อ" %></label>
+    <label>ชนิดพืชหรือสัตว์ *<%= text_field_tag "crop_plot[farm_activities][#{index}][kind]", row["kind"], maxlength: 120, data: { crop_activity_kind: true }, placeholder: "เช่น ข้าวหอมมะลิ โคเนื้อ" %></label>
+    <label>รูปแบบการผลิต *<%= select_tag "crop_plot[farm_activities][#{index}][production_mode]", options_for_select([["เลือกรูปแบบ", ""]] + AgriculturalActivityCatalog::MODES.map { |value, label| [label, value] }, row["production_mode"]), data: { crop_activity_mode: true } %></label>
+    <label>วันที่เลิกทำกิจกรรม (ถ้ามี)<%= date_field_tag "crop_plot[farm_activities][#{index}][ended_on]", row["ended_on"] %></label>
     <label data-crop-activity-field="tree">จำนวนต้น<%= number_field_tag "crop_plot[farm_activities][#{index}][tree_count]", row["tree_count"], min: 0, step: 1 %></label>
     <label data-crop-activity-field="tree">อายุต้นไม้ (ปี)<%= number_field_tag "crop_plot[farm_activities][#{index}][tree_age_years]", row["tree_age_years"], min: 0, step: "any" %></label>
     <label data-crop-activity-field="animal">จำนวนสัตว์ (ตัว/รัง)<%= number_field_tag "crop_plot[farm_activities][#{index}][animal_count]", row["animal_count"], min: 0, step: 1 %></label>

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_10_19_090000) do
+ActiveRecord::Schema[7.2].define(version: 2026_10_22_090000) do
   create_schema "tiger"
   create_schema "tiger_data"
   create_schema "topology"

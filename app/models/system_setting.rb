@@ -9,11 +9,11 @@ class SystemSetting
   DEFAULT_GEOCODER_URL = "https://geocode.pcm-life.com".freeze
   SECRETS = { "longdo_map_key" => "LONGDO_MAP_KEY", "maptiler_key" => "MAPTILER_KEY", "gistda_api_key" => "GISTDA_API_KEY" }.freeze
   BASEMAPS = { "street" => "แผนที่ถนน", "satellite" => "ภาพดาวเทียม" }.freeze
-  MAP_LAYERS = { "water" => "สถานีวัดน้ำและฝน", "cctv" => "กล้องวงจรปิด", "activities" => "กิจกรรมในพื้นที่", "projects" => "โครงการ", "hotspots" => "จุดความร้อน (Hotspot)",
+  MAP_LAYERS = { "water" => "สถานีวัดน้ำและฝน", "cctv" => "กล้องวงจรปิด", "activities" => "กิจกรรมในพื้นที่", "projects" => "โครงการ", "crop_plots" => "พื้นที่เพาะปลูก", "hotspots" => "จุดความร้อน (Hotspot)",
                  "gistda_flood" => "พื้นที่น้ำท่วม (GISTDA)", "gistda_hotspots" => "จุดความร้อน (GISTDA)", "gistda_drought" => "พื้นที่เสี่ยงภัยแล้ง (GISTDA)",
                  "buildings" => "อาคาร (Building polygon)" }.freeze
   # Off by default: a building tile server has to be configured first, and the layer only draws when zoomed in.
-  DEFAULT_MAP_LAYERS = (MAP_LAYERS.keys - %w[buildings]).freeze
+  DEFAULT_MAP_LAYERS = (MAP_LAYERS.keys - %w[buildings crop_plots]).freeze
 
   field :singleton_key, type: String, default: "system"
   field :system_name, type: String, default: DEFAULT_NAME

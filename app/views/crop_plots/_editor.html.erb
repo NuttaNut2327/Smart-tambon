@@ -9,10 +9,11 @@
       <% if alert.present? %><p class="crop-form-errors" role="alert"><%= alert %></p><% end %>
       <% if @plot.errors.any? %><div class="crop-form-errors" role="alert"><strong>กรุณาตรวจสอบข้อมูล</strong><ul><% @plot.errors.full_messages.each do |message| %><li><%= message %></li><% end %></ul></div><% end %>
       <%= form_with model: @plot, html: { multipart: true, data: { crop_plot_form: true } } do |form| %>
+        <div data-crop-deleted-activity-ids><% Array(params.dig(:crop_plot, :deleted_activity_ids)).each do |id| %><%= hidden_field_tag "crop_plot[deleted_activity_ids][]", id %><% end %></div>
         <nav class="crop-form-stepper" aria-label="ขั้นตอนการกรอกข้อมูล" data-crop-stepper>
           <button type="button" class="is-current" data-crop-step="0" aria-current="step"><span>1</span><strong>ข้อมูลแปลง</strong></button>
           <button type="button" data-crop-step="1"><span>2</span><strong>กิจกรรมและสิ่งปลูกสร้าง</strong></button>
-          <button type="button" data-crop-step="2"><span>3</span><strong>รอบเพาะปลูก</strong></button>
+          <button type="button" data-crop-step="2"><span>3</span><strong>ข้อมูลผลผลิต</strong></button>
           <button type="button" data-crop-step="3"><span>4</span><strong>หลักฐานและตรวจสอบ</strong></button>
         </nav>
         <p class="crop-step-intro" data-crop-step-intro>ระบุที่ตั้งและวาดขอบเขตแปลงบนแผนที่</p>
@@ -49,20 +50,18 @@
         </div>
 
         <div class="crop-form-step" data-crop-step-panel="2" hidden>
-          <section class="crop-editor-card"><div class="crop-editor-card-heading"><span class="material-symbols-outlined" aria-hidden="true">calendar_month</span><div><h2>รอบเพาะปลูก</h2><p>ขั้นตอนนี้ไม่บังคับ หากยังไม่ทราบข้อมูล สามารถข้ามและเพิ่มรอบภายหลังได้</p></div></div>
+          <section class="crop-editor-card"><div class="crop-editor-card-heading"><span class="material-symbols-outlined" aria-hidden="true">calendar_month</span><div><h2>รอบผลิตและข้อมูลผลผลิต</h2><p>ข้อมูลแต่ละการ์ดอ้างอิงกิจกรรมจากหน้า 2 กรอกสินค้า วันที่ และผลผลิตที่คาดการณ์ หากยังไม่ทราบสามารถเว้นไว้ได้</p></div></div>
             <% if @plot.persisted? && @plot.crop_cycles.any? %>
               <div class="crop-existing-cycles">
-                <div class="crop-existing-cycles-heading"><strong>รอบที่บันทึกไว้แล้ว</strong><span><%= @plot.crop_cycles.size %> รอบ</span></div>
+                <div class="crop-existing-cycles-heading"><strong>ข้อมูลผลผลิตที่บันทึกไว้แล้ว</strong><span data-crop-existing-count><%= @plot.crop_cycles.size %> รายการ</span></div>
                 <ul>
                   <% @plot.crop_cycles.sort_by { |cycle| cycle["planted_on"].to_s }.reverse_each do |cycle| %>
-                    <li><div><strong><%= cycle["crop"].presence || "ไม่ระบุชนิดพืช" %></strong><small><%= cycle["season"].presence || "ไม่ระบุฤดูปลูก" %></small></div><div class="crop-existing-cycle-period"><small>ช่วงเพาะปลูก</small><span><%= crop_cycle_date(cycle["planted_on"]) %> – <%= crop_cycle_date(cycle["expected_harvest_on"]) %></span></div><span class="crop-existing-cycle-status"><%= CropPlot::STATUSES[cycle["status"]] || "ไม่ระบุสถานะ" %></span></li>
+                    <li data-crop-existing-cycle data-cycle="<%= cycle.to_json %>"><div><strong><%= cycle["crop"].presence || "ไม่ระบุชนิดพืช" %></strong><small><%= cycle["season"].presence || "ไม่ระบุฤดูปลูก" %></small></div><div class="crop-existing-cycle-period"><small>ช่วงเพาะปลูก</small><span><%= crop_cycle_date(cycle["planted_on"]) %> – <%= crop_cycle_date(cycle["expected_harvest_on"]) %></span></div><span class="crop-existing-cycle-status"><%= CropPlot::STATUSES[cycle["status"]] || "ไม่ระบุสถานะ" %></span><button type="button" class="button-link crop-existing-cycle-edit" data-crop-cycle-edit aria-expanded="false"><span class="material-symbols-outlined" aria-hidden="true">edit</span>แก้ไข</button><button type="button" class="button-link crop-existing-cycle-delete" data-crop-cycle-delete-open data-cycle-url="<%= delete_crop_cycle_crop_plot_path(@plot, cycle_id: cycle['id']) %>" data-cycle-name="<%= cycle['crop'] %>"><span class="material-symbols-outlined" aria-hidden="true">delete</span>ลบ</button><%= render "existing_cycle_editor", cycle: cycle %></li>
                   <% end %>
                 </ul>
               </div>
             <% end %>
-            <p class="crop-cycle-empty" data-crop-cycle-empty <%= "hidden" if @pending_crop_cycles.present? %>>ยังไม่ได้เพิ่มรอบเพาะปลูก</p>
             <div data-crop-cycle-list><% Array(@pending_crop_cycles).each_with_index do |row, index| %><%= render "cycle_fields", row: row, index: index %><% end %></div>
-            <button type="button" class="button-link crop-add-cycle" data-crop-add-cycle><span class="material-symbols-outlined" aria-hidden="true">add</span>เพิ่มรอบเพาะปลูก</button>
           </section>
         </div>
 
@@ -77,6 +76,9 @@
     </div>
   </main>
 </div>
+<% if @plot.persisted? %><% @plot.crop_cycles.each do |cycle| %><form id="crop-cycle-edit-<%= cycle['id'] %>" method="post" action="<%= crop_cycle_crop_plot_path(@plot, cycle_id: cycle['id']) %>"><input type="hidden" name="authenticity_token" value="<%= form_authenticity_token %>"><input type="hidden" name="_method" value="patch"></form><% end %><% end %>
+<% if @plot.persisted? %><dialog class="crop-delete-dialog" data-crop-cycle-delete-dialog aria-labelledby="crop-cycle-delete-title"><div class="crop-delete-dialog-heading"><h2 id="crop-cycle-delete-title">ยืนยันการลบข้อมูลผลผลิต</h2><button type="button" data-crop-cycle-delete-close aria-label="ปิด"><span class="material-symbols-outlined" aria-hidden="true">close</span></button></div><div class="crop-delete-dialog-body"><p>ต้องการลบข้อมูลผลผลิต <strong data-crop-cycle-delete-name></strong> หรือไม่?</p><p>ข้อมูลรอบผลิตรายการนี้จะถูกลบออกจากประวัติ</p><p data-crop-cycle-delete-error role="alert" hidden></p></div><div class="crop-delete-dialog-actions"><button type="button" class="button-link" data-crop-cycle-delete-close>ยกเลิก</button><form method="post" data-crop-cycle-delete-form><input type="hidden" name="authenticity_token" value="<%= form_authenticity_token %>"><input type="hidden" name="_method" value="delete"><button type="submit" class="button-link crop-delete-confirm"><span class="material-symbols-outlined" aria-hidden="true">delete</span>ยืนยันลบข้อมูล</button></form></div></dialog><% end %>
+<dialog class="crop-delete-dialog" data-crop-activity-delete-dialog aria-labelledby="crop-activity-delete-title"><div class="crop-delete-dialog-heading"><h2 id="crop-activity-delete-title">ยืนยันการลบกิจกรรม</h2><button type="button" data-crop-activity-delete-close aria-label="ปิด"><span class="material-symbols-outlined" aria-hidden="true">close</span></button></div><div class="crop-delete-dialog-body"><p>ลบกิจกรรม <strong data-crop-activity-delete-name></strong> และข้อมูลผลผลิตที่ผูกอยู่ <strong data-crop-activity-delete-count></strong> รายการ?</p><p>รายการเหล่านี้จะถูกลบพร้อมกันเมื่อกดบันทึกแปลง</p></div><div class="crop-delete-dialog-actions"><button type="button" class="button-link" data-crop-activity-delete-close>ยกเลิก</button><button type="button" class="button-link crop-delete-confirm" data-crop-activity-delete-confirm><span class="material-symbols-outlined" aria-hidden="true">delete</span>ลบกิจกรรมและข้อมูลผลผลิต</button></div></dialog>
 <script type="application/json" id="crop-boundary-data"><%= raw json_escape(@boundary.to_json) %></script>
 <template id="crop-activity-template"><%= render "activity_fields", row: {}, index: "__INDEX__" %></template>
 <template id="crop-building-template"><%= render "building_fields", row: {}, index: "__INDEX__" %></template>

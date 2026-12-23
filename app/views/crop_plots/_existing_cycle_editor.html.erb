@@ -1,0 +1,14 @@
+<% form_id = "crop-cycle-edit-#{cycle['id']}" %>
+<div class="crop-existing-cycle-editor" data-crop-existing-editor hidden>
+  <div class="crop-form-grid">
+    <label>กิจกรรมจากหน้า 2 *<select name="crop_cycle[activity_id]" form="<%= form_id %>" data-crop-activity-select required><option value="">เลือกกิจกรรม</option></select></label>
+    <label>สินค้าที่ใช้เทียบราคา *<select name="crop_cycle[crop_selection]" form="<%= form_id %>" data-crop-selection required><option value="">เลือกสินค้าจากฐานข้อมูลราคา</option><% @price_products.each do |name, unit| %><option value="<%= name %>" data-price-unit="<%= unit %>"><%= name %> (<%= unit %>)</option><% end %><% if cycle["crop"].present? && !@price_products.key?(cycle["crop"]) %><option value="<%= cycle["crop"] %>" data-price-unit="<%= cycle["price_unit"] %>"><%= cycle["crop"] %> (ข้อมูลเดิม)</option><% end %></select></label>
+    <label data-crop-season-field>ฤดูเพาะปลูก<%= select_tag "crop_cycle[season]", options_for_select([["ไม่ระบุ", ""], ["ฤดูฝน", "ฤดูฝน"], ["ฤดูร้อน", "ฤดูร้อน"], ["ฤดูหนาว", "ฤดูหนาว"]], cycle["season"]), form: form_id %></label>
+    <label><span data-crop-start-label>วันที่เริ่ม *</span><%= date_field_tag "crop_cycle[planted_on]", cycle["planted_on"], form: form_id, required: true %></label>
+    <label><span data-crop-end-label>วันที่คาดว่าจะสิ้นสุด</span><%= date_field_tag "crop_cycle[expected_harvest_on]", cycle["expected_harvest_on"], form: form_id %></label>
+    <label><span data-crop-yield-label>ผลผลิตคาดการณ์ *</span><%= number_field_tag "crop_cycle[expected_yield]", cycle["expected_yield"].presence || cycle["expected_yield_kg_per_rai"], form: form_id, min: 0.01, max: 1000000, step: 0.01, required: true %></label>
+    <label><span data-crop-price-label>ราคาอ้างอิง *</span><%= number_field_tag "crop_cycle[reference_price]", cycle["reference_price"].presence || cycle["reference_price_baht_per_kg"], form: form_id, min: 0.01, max: 1000000, step: 0.01, required: true %></label>
+    <label>สถานะ<%= select_tag "crop_cycle[status]", options_for_select(CropPlot::STATUSES.map { |value, label| [label, value] }, cycle["status"]), form: form_id, data: { crop_cycle_status: true } %></label>
+  </div>
+  <div class="crop-existing-cycle-actions"><button type="button" class="button-link" data-crop-existing-cancel>ยกเลิก</button><button type="submit" form="<%= form_id %>" class="button-link primary"><span class="material-symbols-outlined" aria-hidden="true">save</span>บันทึกข้อมูลผลผลิต</button></div>
+</div>
