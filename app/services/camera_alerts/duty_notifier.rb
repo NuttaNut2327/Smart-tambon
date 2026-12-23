@@ -53,7 +53,7 @@ module CameraAlerts
     end
 
     def subscribed_channel?
-      NotificationChannel.for_organization(@alert.organization_key).enabled.where(tags: TAG).exists?
+      NotificationChannel.for_organization(@alert.organization_key).enabled.any? { |channel| channel.subscribed?(TAG) }
     end
 
     def announced_recently?

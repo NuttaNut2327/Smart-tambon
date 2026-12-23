@@ -29,7 +29,7 @@ class CameraAlertRetentionTest < ActiveSupport::TestCase
 
   test "deletes the pictures of unconfirmed alerts after 30 days and keeps the alerts" do
     alerts = %w[pending dismissed].map { |status| alert_with_picture(status:) }
-    assert_equal 2, CameraAlert.purge_expired_images!
+    assert_equal 2, purge_alerts
     assert_empty @stored_objects
     alerts.each do |alert|
       status = alert.status
@@ -37,29 +37,29 @@ class CameraAlertRetentionTest < ActiveSupport::TestCase
       assert_equal [status, nil, nil, false], [alert.status, alert.image_key, alert.thumbnail_key, alert.image?]
       assert_in_delta Time.current, alert.image_purged_at, 10.seconds
     end
-    assert_equal 0, CameraAlert.purge_expired_images!
+    assert_equal 0, purge_alerts
   end
 
   test "keeps pictures that are not 30 days old" do
     alert = alert_with_picture(received_at: 29.days.ago)
-    assert_untouched(alert) { CameraAlert.purge_expired_images! }
-    assert_equal 1, CameraAlert.purge_expired_images!(2.days.from_now)
+    assert_untouched(alert) { purge_alerts }
+    assert_equal 1, purge_alerts(2.days.from_now)
   end
 
   test "keeps the pictures of alerts that are or are being confirmed" do
     alerts = %w[confirmed confirming].map { |status| alert_with_picture(status:, claimed_at: 31.days.ago) }
-    assert_untouched(*alerts) { CameraAlert.purge_expired_images! }
+    assert_untouched(*alerts) { purge_alerts }
   end
 
   test "an incident id does not protect the picture of an unconfirmed alert" do
     %w[pending dismissed].each { |status| alert_with_picture(status:, incident_id: BSON::ObjectId.new) }
-    assert_equal 2, CameraAlert.purge_expired_images!
+    assert_equal 2, purge_alerts
     assert_empty @stored_objects
   end
 
   test "ignores alerts without a picture" do
     alert = create_alert(received_at: 31.days.ago)
-    assert_equal 0, CameraAlert.purge_expired_images!
+    assert_equal 0, purge_alerts
     assert_nil alert.reload.image_purged_at
   end
 
@@ -67,14 +67,14 @@ class CameraAlertRetentionTest < ActiveSupport::TestCase
     failing, other = Array.new(2) { alert_with_picture }
     keys = [failing.image_key, failing.thumbnail_key]
     log = capture_log do
-      refuse_delete(failing.thumbnail_key) { assert_equal 1, CameraAlert.purge_expired_images! }
+      refuse_delete(failing.thumbnail_key) { assert_equal [1, 1], CameraAlert.purge_expired_images!.to_a }
     end
     assert_nil other.reload.image_key
     assert_equal keys, [failing.reload.image_key, failing.thumbnail_key]
     assert_match "CameraAlerts::ImageStore::Unavailable", log
     assert_no_match(/camera_alerts\//, log)
 
-    assert_equal 1, CameraAlert.purge_expired_images!
+    assert_equal 1, purge_alerts
     assert_equal [nil, nil, {}], [failing.reload.image_key, failing.thumbnail_key, @stored_objects]
   end
 
@@ -88,7 +88,7 @@ class CameraAlertRetentionTest < ActiveSupport::TestCase
     during_delete(lambda { |key|
       confirmed = [first, second].find { |alert| !key.include?(alert.id.to_s) }
       assert_not confirm(confirmed).photo_failed
-    }) { assert_equal 1, CameraAlert.purge_expired_images! }
+    }) { assert_equal 1, purge_alerts }
     confirmed.reload
     assert_equal ["confirmed", true], [confirmed.status, confirmed.image?]
     assert_empty [confirmed.image_key, confirmed.thumbnail_key] - @stored_objects.keys
@@ -99,17 +99,17 @@ class CameraAlertRetentionTest < ActiveSupport::TestCase
     create_mapped_camera
     alert = alert_with_picture(camera_ref: REF)
     read = CameraAlerts::ImageStore.method(:read)
-    purge_then_read = ->(key) { assert_equal 0, CameraAlert.purge_expired_images!; read.call(key) }
+    purge_then_read = ->(key) { assert_equal 0, purge_alerts; read.call(key) }
     result = CameraAlerts::ImageStore.stub(:read, purge_then_read) { confirm(alert) }
     assert_equal [false, 1], [result.photo_failed, result.incident.photos.size]
-    assert_untouched(alert.reload) { CameraAlert.purge_expired_images! }
+    assert_untouched(alert.reload) { purge_alerts }
   end
 
   test "a confirm that starts while the picture is deleted never uses it" do
     create_mapped_camera
     alert = alert_with_picture(camera_ref: REF) # Loaded before the purge, like the page of the person who confirms.
     result = nil
-    during_delete(->(_key) { result = confirm(alert) }) { assert_equal 1, CameraAlert.purge_expired_images! }
+    during_delete(->(_key) { result = confirm(alert) }) { assert_equal 1, purge_alerts }
     assert_equal [false, []], [result.photo_failed, result.incident.photos]
     alert.reload
     assert_equal ["confirmed", nil, false], [alert.status, alert.image_key, alert.image?]
@@ -118,7 +118,7 @@ class CameraAlertRetentionTest < ActiveSupport::TestCase
   test "a picture whose delete failed is no longer used, and is deleted later even if its alert is confirmed meanwhile" do
     create_mapped_camera
     alert = alert_with_picture(camera_ref: REF)
-    refuse_delete(alert.image_key) { assert_equal 0, CameraAlert.purge_expired_images! }
+    refuse_delete(alert.image_key) { assert_equal 0, purge_alerts }
     assert_not alert.reload.image?
     result = confirm(alert)
     assert_equal [false, []], [result.photo_failed, result.incident.photos]
@@ -126,16 +126,16 @@ class CameraAlertRetentionTest < ActiveSupport::TestCase
     never_marked = alert_with_picture(camera_ref: REF)
     assert_equal 1, confirm(never_marked).incident.photos.size
 
-    assert_equal 1, CameraAlert.purge_expired_images!
+    assert_equal 1, purge_alerts
     alert.reload
     assert_equal ["confirmed", nil, nil], [alert.status, alert.image_key, alert.thumbnail_key]
     assert_empty @stored_objects.keys.grep(/#{alert.id}/)
-    assert_untouched(never_marked) { CameraAlert.purge_expired_images! }
+    assert_untouched(never_marked) { purge_alerts }
   end
 
   test "a marked picture is deleted while its alert is being confirmed" do
     alert = alert_with_picture(status: "confirming", claimed_at: Time.current, image_purged_at: 1.hour.ago)
-    assert_equal 1, CameraAlert.purge_expired_images!
+    assert_equal 1, purge_alerts
     assert_equal [{}, "confirming", nil], [@stored_objects, alert.reload.status, alert.image_key]
   end
 
@@ -143,31 +143,31 @@ class CameraAlertRetentionTest < ActiveSupport::TestCase
 
   test "deletes old pictures that belong to no alert" do
     store_pair(BSON::ObjectId.new)
-    assert_equal 2, CameraAlerts::ImageStore.purge_orphans!
+    assert_equal 2, purge_orphans
     assert_empty @stored_objects
   end
 
   test "writes keys that the orphan search recognizes" do
     CameraAlerts::ImageStore.store!(alert_id: BSON::ObjectId.new, node_id: @node.id, data: real_jpeg)
-    assert_equal [2, {}], [CameraAlerts::ImageStore.purge_orphans!, @stored_objects]
+    assert_equal [2, {}], [purge_orphans, @stored_objects]
   end
 
   test "keeps the pictures of every alert that exists, whatever its status" do
     CameraAlert::STATUSES.each { |status| alert_with_picture(status:) }
-    assert_nothing_deleted { assert_equal 0, CameraAlerts::ImageStore.purge_orphans! }
+    assert_nothing_deleted { assert_equal 0, purge_orphans }
   end
 
   test "deletes the orphans of a revoked node" do
     @node.revoke!
     store_pair(BSON::ObjectId.new)
-    assert_equal 2, CameraAlerts::ImageStore.purge_orphans!
+    assert_equal 2, purge_orphans
     assert_empty @stored_objects
   end
 
   test "keeps the orphans of a node this database does not know" do
     foreign = store_pair(BSON::ObjectId.new, node_id: BSON::ObjectId.new)
     store_pair(BSON::ObjectId.new)
-    assert_equal 2, CameraAlerts::ImageStore.purge_orphans!
+    assert_equal 2, purge_orphans
     assert_equal foreign.sort, @stored_objects.keys.sort
   end
 
@@ -175,21 +175,21 @@ class CameraAlertRetentionTest < ActiveSupport::TestCase
     store_pair(BSON::ObjectId.new)
     alert_with_picture
     [CameraAlert, GunpaiNode].each(&:delete_all)
-    assert_nothing_deleted { assert_equal 0, CameraAlerts::ImageStore.purge_orphans! }
+    assert_nothing_deleted { assert_equal 0, purge_orphans }
   end
 
   test "deletes nothing when the nodes cannot be loaded" do
     store_pair(BSON::ObjectId.new)
     assert_nothing_deleted do
       GunpaiNode.stub(:pluck, ->(*) { raise Mongo::Error::SocketError, "gone" }) do
-        assert_raises(Mongo::Error::SocketError) { CameraAlerts::ImageStore.purge_orphans! }
+        assert_raises(Mongo::Error::SocketError) { purge_orphans }
       end
     end
   end
 
   test "keeps orphans that are not 30 days old" do
     store_pair(BSON::ObjectId.new).each { |key| @modified_at[key] = 29.days.ago }
-    assert_nothing_deleted { assert_equal 0, CameraAlerts::ImageStore.purge_orphans! }
+    assert_nothing_deleted { assert_equal 0, purge_orphans }
   end
 
   test "keeps objects under the prefix whose key it does not write itself" do
@@ -198,7 +198,7 @@ class CameraAlertRetentionTest < ActiveSupport::TestCase
      "camera_alerts/#{node}/#{id}_thumb.jpg", "camera_alerts/#{node}/#{id}.jpg.bak", "camera_alerts/#{node}/#{id}.jpg\n",
      "camera_alerts/#{node}/#{id}0.jpg", "camera_alerts/#{node}/x/#{id}.jpg", "camera_alerts/#{node}/not-an-id.jpg",
      "camera_alerts/other/#{id}.jpg"].each { |key| @stored_objects[key] = "x" }
-    assert_nothing_deleted { assert_equal 0, CameraAlerts::ImageStore.purge_orphans! }
+    assert_nothing_deleted { assert_equal 0, purge_orphans }
   end
 
   test "never touches another prefix, even if the listing returned it" do
@@ -207,7 +207,7 @@ class CameraAlertRetentionTest < ActiveSupport::TestCase
       .each { |key| @stored_objects[key] = "x" }
     [true, false].each do |honor_prefix|
       stub_listing(honor_prefix:)
-      assert_nothing_deleted { assert_equal 0, CameraAlerts::ImageStore.purge_orphans! }
+      assert_nothing_deleted { assert_equal 0, purge_orphans }
     end
     assert_equal ["camera_alerts/"], requests(:list_objects_v2).map { |params| params[:prefix] }.uniq
   end
@@ -215,7 +215,7 @@ class CameraAlertRetentionTest < ActiveSupport::TestCase
   test "handles several pages with one lookup per page" do
     kept = alert_with_picture
     1250.times { store_pair(BSON::ObjectId.new) }
-    lookups = count_alert_lookups { assert_equal 2500, CameraAlerts::ImageStore.purge_orphans! }
+    lookups = count_alert_lookups { assert_equal 2500, purge_orphans }
     assert_equal 3, requests(:list_objects_v2).size
     assert_operator lookups, :<=, 3
     assert_equal [kept.image_key, kept.thumbnail_key].sort, @stored_objects.keys.sort
@@ -228,7 +228,7 @@ class CameraAlertRetentionTest < ActiveSupport::TestCase
       calls = 0
       failing = ->(*args) { (calls += 1) == failing_lookup ? raise(Mongo::Error::SocketError, "gone") : where.call(*args) }
       assert_nothing_deleted do
-        CameraAlert.stub(:where, failing) { assert_raises(Mongo::Error::SocketError) { CameraAlerts::ImageStore.purge_orphans! } }
+        CameraAlert.stub(:where, failing) { assert_raises(Mongo::Error::SocketError) { purge_orphans } }
       end
     end
   end
@@ -237,16 +237,44 @@ class CameraAlertRetentionTest < ActiveSupport::TestCase
     600.times { store_pair(BSON::ObjectId.new) }
     [1, 2].each do |failing_page|
       stub_listing(failing_page:)
-      assert_nothing_deleted { assert_raises(CameraAlerts::ImageStore::Unavailable) { CameraAlerts::ImageStore.purge_orphans! } }
+      assert_nothing_deleted { assert_raises(CameraAlerts::ImageStore::Unavailable) { purge_orphans } }
     end
   end
 
   test "an orphan whose delete fails does not stop the others" do
     keys = store_pair(BSON::ObjectId.new) + store_pair(BSON::ObjectId.new)
-    log = capture_log { refuse_delete(keys.first) { assert_equal 3, CameraAlerts::ImageStore.purge_orphans! } }
+    log = capture_log { refuse_delete(keys.first) { assert_equal [3, 1], CameraAlerts::ImageStore.purge_orphans!.to_a } }
     assert_equal [keys.first], @stored_objects.keys
     assert_no_match(/camera_alerts\//, log)
-    assert_equal 1, CameraAlerts::ImageStore.purge_orphans!
+    assert_equal 1, purge_orphans
+  end
+
+  # A picture store that is down
+
+  test "both steps stop after three failures in a row" do
+    5.times { alert_with_picture }
+    3.times { store_pair(BSON::ObjectId.new) }
+    log = capture_log do
+      stub_delete(->(_key) { "InternalError" }) do
+        assert_equal [0, 3], CameraAlert.purge_expired_images!.to_a
+        assert_equal [0, 3], CameraAlerts::ImageStore.purge_orphans!.to_a
+      end
+    end
+    assert_equal 6, requests(:delete_object).size
+    assert_no_match(/camera_alerts\//, log)
+    assert_equal [5, 6], [purge_alerts, purge_orphans]
+  end
+
+  test "failures that are not in a row do not stop either step" do
+    6.times { alert_with_picture }
+    3.times { store_pair(BSON::ObjectId.new) }
+    # Two objects fail, the third is deleted, and so on.
+    attempts = 0
+    stub_delete(->(key) { "InternalError" if key.end_with?(".jpg") && ((attempts += 1) % 3).positive? }) do
+      assert_equal [2, 4], CameraAlert.purge_expired_images!.to_a
+      attempts = 0
+      assert_equal [4, 2], CameraAlerts::ImageStore.purge_orphans!.to_a
+    end
   end
 
   # The task
@@ -257,6 +285,15 @@ class CameraAlertRetentionTest < ActiveSupport::TestCase
     output, = capture_io { purge_task.execute }
     assert_equal [{}, nil], [@stored_objects, alert.reload.image_key]
     assert_match(/1 expired.*2 orphaned/m, output)
+  end
+
+  test "the task prints how many pictures it could not delete" do
+    alert = alert_with_picture
+    alert_with_picture
+    orphan, = store_pair(BSON::ObjectId.new)
+    output = stub_delete(->(key) { "InternalError" if [alert.image_key, orphan].include?(key) }) { capture_io { purge_task.execute } }.join
+    assert_match(/1 expired alert pictures, 1 failed.*1 orphaned picture files, 1 failed/m, output)
+    assert_no_match(/camera_alerts\//, output)
   end
 
   test "a failing step does not stop the other one, and the task reports the failure" do
@@ -271,6 +308,9 @@ class CameraAlertRetentionTest < ActiveSupport::TestCase
   end
 
   private
+
+  def purge_alerts(...) = CameraAlert.purge_expired_images!(...).deleted
+  def purge_orphans = CameraAlerts::ImageStore.purge_orphans!.deleted
 
   def alert_with_picture(status: "pending", received_at: 31.days.ago, **attributes)
     id = BSON::ObjectId.new

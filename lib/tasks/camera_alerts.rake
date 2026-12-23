@@ -4,7 +4,8 @@ namespace :camera_alerts do
     steps = { "expired alert pictures" => -> { CameraAlert.purge_expired_images! },
               "orphaned picture files" => -> { CameraAlerts::ImageStore.purge_orphans! } }
     failed = steps.reject do |name, step|
-      puts "Deleted #{step.call} #{name}"
+      result = step.call
+      puts "Deleted #{result.deleted} #{name}, #{result.failed} failed"
       true
     rescue StandardError => error
       # The class only, because a message can contain keys.

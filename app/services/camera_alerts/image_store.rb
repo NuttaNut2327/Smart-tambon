@@ -9,7 +9,11 @@ module CameraAlerts
     PREFIX = "camera_alerts/"
     # The keys that store! writes, with the ids of the node and the alert.
     KEY_FORMAT = /\A#{PREFIX}(?<node_id>[0-9a-f]{24})\/(?<alert_id>[0-9a-f]{24})(\.jpg|_thumb\.webp)\z/
-    STORAGE_ERRORS = [Aws::S3::Errors::ServiceError, Seahorse::Client::NetworkingError].freeze
+    # An edge gives up after 10 seconds, so a store that hangs must be noticed well before: storing a picture takes at most
+    # STORE_TIMEOUT plus one failed delete. Nothing is retried here, because the edge and the purge come back themselves.
+    STORE_TIMEOUT = 5
+    TIMEOUTS = { http_open_timeout: 1, http_read_timeout: 2, retry_limit: 0 }.freeze
+    STORAGE_ERRORS = [Aws::S3::Errors::ServiceError, Seahorse::Client::NetworkingError, Timeout::Error].freeze
 
     def self.store!(alert_id:, node_id:, data:)
       raise InvalidImage, "ภาพต้องเป็นไฟล์ JPEG" unless Marcel::MimeType.for(StringIO.new(data)) == "image/jpeg"
@@ -18,8 +22,13 @@ module CameraAlerts
       base = "#{PREFIX}#{node_id}/#{alert_id}"
       keys = { image_key: "#{base}.jpg", thumbnail_key: "#{base}_thumb.webp" }
       begin
-        put!(keys[:image_key], data, "image/jpeg")
-        put!(keys[:thumbnail_key], thumbnail, "image/webp")
+        # The client has no limit for sending, which hangs when the store stops reading a large picture.
+        guard do
+          Timeout.timeout(STORE_TIMEOUT) do
+            put(keys[:image_key], data, "image/jpeg")
+            put(keys[:thumbnail_key], thumbnail, "image/webp")
+          end
+        end
       rescue Unavailable
         # A failed request may still have stored its object, so both keys are removed.
         discard(*keys.values)
@@ -38,24 +47,21 @@ module CameraAlerts
       guard { keys.compact.each { |key| client.delete_object(bucket:, key:) } }
     end
 
-    # Best effort cleanup after a failure, so the original error is the one reported.
+    # Best effort cleanup after a failure, so the original error is the one reported. It stops at the first failed delete,
+    # because the store may be hanging. The purge of orphans deletes what is left behind.
     def self.discard(*keys)
-      keys.compact.each do |key|
-        delete(key)
-      rescue Unavailable => error
-        Rails.logger.warn("Camera alert picture #{key} was left behind: #{error.message}")
-      end
+      delete(*keys)
+    rescue Unavailable => error
+      Rails.logger.warn("Camera alert picture left behind: #{error.class}")
     end
 
-    # Deletes old pictures whose alert was never saved and returns how many objects that were. The whole search comes
-    # first, so nothing is deleted when the listing or a lookup fails. Pictures of unknown nodes stay: they belong to another
-    # installation, or this database has lost its data. Nodes are only ever revoked, so a node of our own is always known.
+    # Deletes old pictures whose alert was never saved. The result counts objects. The whole search comes first, so nothing
+    # is deleted when the listing or a lookup fails. Pictures of unknown nodes stay: they belong to another installation, or
+    # this database has lost its data. Nodes are only ever revoked, so a node of our own is always known.
     def self.purge_orphans!(now = Time.current)
-      orphaned_keys(now - CameraAlert::IMAGE_RETENTION).count do |key|
+      PurgeResult.tally(orphaned_keys(now - CameraAlert::IMAGE_RETENTION)) do |key|
         delete(key)
         true
-      rescue Unavailable # Already logged. The next run tries again.
-        false
       end
     end
 
@@ -75,9 +81,7 @@ module CameraAlerts
       end
     end
 
-    def self.put!(key, body, content_type)
-      guard { client.put_object(bucket:, key:, body:, content_type:) }
-    end
+    def self.put(key, body, content_type) = client.put_object(bucket:, key:, body:, content_type:)
 
     def self.guard
       yield
@@ -92,7 +96,8 @@ module CameraAlerts
         access_key_id: ENV.fetch("MINIO_ACCESS_KEY", "minioadmin"),
         secret_access_key: ENV.fetch("MINIO_SECRET_KEY", "minioadmin123"),
         region: ENV.fetch("MINIO_REGION", "us-east-1"),
-        force_path_style: true
+        force_path_style: true,
+        **TIMEOUTS
       )
     end
 
@@ -100,6 +105,6 @@ module CameraAlerts
       ENV.fetch("MINIO_BUCKET", "smart-tambon-incidents")
     end
 
-    private_class_method :orphaned_keys, :put!, :guard, :client, :bucket
+    private_class_method :orphaned_keys, :put, :guard, :client, :bucket
   end
 end

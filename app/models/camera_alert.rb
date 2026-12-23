@@ -77,19 +77,11 @@ class CameraAlert
     alerts.each { |alert| alert.sources = { node: nodes[alert.node_id], camera: cameras[[alert.node_id, alert.camera_ref]] } }
   end
 
-  # Deletes the pictures of alerts that nobody confirmed in time and returns how many alerts lost theirs. An alert whose
-  # delete fails keeps its keys, so the next run tries again.
+  # Deletes the pictures of alerts that nobody confirmed in time. The result counts alerts. An alert whose delete fails
+  # keeps its keys, so the next run tries again.
   def self.purge_expired_images!(now = Time.current)
-    failures = []
     expired = image_deletable.where(:received_at.lte => now - IMAGE_RETENTION, image_key: { "$type" => "string" })
-    purged = expired.count do |alert|
-      alert.purge_image!
-    rescue StandardError => error
-      failures << error.class.name
-      false
-    end
-    Rails.logger.error("Camera alert pictures not deleted: #{failures.tally}") if failures.any?
-    purged
+    CameraAlerts::PurgeResult.tally(expired, &:purge_image!)
   end
 
   attr_writer :sources

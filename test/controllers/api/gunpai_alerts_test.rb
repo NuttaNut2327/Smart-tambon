@@ -176,6 +176,27 @@ class Api::GunpaiAlertsTest < ActionDispatch::IntegrationTest
     assert CameraAlert.first.image_key.present?
   end
 
+  # The edge gives up after 10 seconds. This server accepts connections but never reads or answers, and the picture is too
+  # large for the network buffers, so writing it hangs as well.
+  test "answers within ten seconds when the picture store hangs" do
+    body = payload(image_base64: Base64.strict_encode64(padded_jpeg(5.megabytes))).to_json
+    with_hanging_store do
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      post_alert body
+      assert_refused 503
+      assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 9
+    end
+  end
+
+  test "a picture that is left behind is logged without its key" do
+    image_client.stub_responses(:put_object, "InternalError")
+    image_client.stub_responses(:delete_object, "InternalError")
+    log = StringIO.new
+    Rails.stub(:logger, Logger.new(log)) { assert_raises(CameraAlerts::ImageStore::Unavailable) { CameraAlerts::Ingest.call(node: @node, payload:) } }
+    assert_match(/left behind: CameraAlerts::ImageStore::Unavailable/, log.string)
+    assert_no_match(/camera_alerts\//, log.string)
+  end
+
   test "removes the original when its thumbnail cannot be stored" do
     image_client.stub_responses(:put_object, lambda { |context|
       next "InternalError" if context.params[:key].end_with?(".webp")
@@ -324,6 +345,16 @@ class Api::GunpaiAlertsTest < ActionDispatch::IntegrationTest
   def assert_pictures_kept(alert)
     assert_equal 1, CameraAlert.count
     assert_equal [alert.image_key, alert.thumbnail_key].sort, @stored_objects.keys.sort
+  end
+
+  def with_hanging_store
+    server = TCPServer.new("127.0.0.1", 0)
+    endpoint, ENV["MINIO_ENDPOINT"] = ENV["MINIO_ENDPOINT"], "http://127.0.0.1:#{server.addr[1]}"
+    CameraAlerts::ImageStore.instance_variable_set(:@client, nil)
+    yield
+  ensure
+    ENV["MINIO_ENDPOINT"] = endpoint
+    server&.close
   end
 
   def image_client = CameraAlerts::ImageStore.instance_variable_get(:@client)
