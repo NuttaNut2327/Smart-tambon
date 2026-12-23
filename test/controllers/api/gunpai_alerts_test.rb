@@ -136,9 +136,9 @@ class Api::GunpaiAlertsTest < ActionDispatch::IntegrationTest
   end
 
   test "refuses a body that is not a JSON object" do
-    ["", "[]", "{\"message\": \"\xFF\"}"].each do |body|
+    ["", "{", "[]", "\"text\"", "null", "{\"message\": \"\xFF\"}"].each do |body|
       post_alert body
-      assert_refused 400
+      assert_refused 422
     end
   end
 
@@ -151,7 +151,7 @@ class Api::GunpaiAlertsTest < ActionDispatch::IntegrationTest
     assert_refused 422
     assert_not_includes response.body, marker
     post_alert "{\"image_base64\": \"#{marker}\", broken"
-    assert_refused 400
+    assert_refused 422
     assert_not_includes response.body, marker
     post_alert payload(image_base64: marker), token: nil, path: "#{api_gunpai_alerts_path}?token=#{@token}"
     assert_refused 401

@@ -46,8 +46,9 @@ module Api
       # Atomic and unvalidated: a node whose responsible user became invalid must still be able to report.
       def mark_node_seen! = current_node.set(last_seen_at: Time.current)
 
-      # The parser's own message quotes the body, so it is never passed on.
-      def render_malformed_body = render_error("เนื้อหาต้องเป็น JSON object", 400)
+      # The parser's own message quotes the body, so it is never passed on. 422 and not 400, because the edge repeats a request
+      # after any status it does not know, and this body never gets better.
+      def render_malformed_body = render_error("เนื้อหาต้องเป็น JSON object", 422)
 
       def render_error(message, status) = render(json: { error: message }, status:)
     end
