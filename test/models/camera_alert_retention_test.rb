@@ -115,16 +115,28 @@ class CameraAlertRetentionTest < ActiveSupport::TestCase
     assert_equal ["confirmed", nil, false], [alert.status, alert.image_key, alert.image?]
   end
 
-  test "a picture whose delete failed is no longer used, and stays once its alert is confirmed" do
+  test "a picture whose delete failed is no longer used, and is deleted later even if its alert is confirmed meanwhile" do
     create_mapped_camera
     alert = alert_with_picture(camera_ref: REF)
     refuse_delete(alert.image_key) { assert_equal 0, CameraAlert.purge_expired_images! }
     assert_not alert.reload.image?
     result = confirm(alert)
     assert_equal [false, []], [result.photo_failed, result.incident.photos]
-    before = @stored_objects.dup
-    assert_equal 0, CameraAlert.purge_expired_images!
-    assert_equal before, @stored_objects
+    # Confirmed like the other one, but before any purge, so its incident uses the picture.
+    never_marked = alert_with_picture(camera_ref: REF)
+    assert_equal 1, confirm(never_marked).incident.photos.size
+
+    assert_equal 1, CameraAlert.purge_expired_images!
+    alert.reload
+    assert_equal ["confirmed", nil, nil], [alert.status, alert.image_key, alert.thumbnail_key]
+    assert_empty @stored_objects.keys.grep(/#{alert.id}/)
+    assert_untouched(never_marked) { CameraAlert.purge_expired_images! }
+  end
+
+  test "a marked picture is deleted while its alert is being confirmed" do
+    alert = alert_with_picture(status: "confirming", claimed_at: Time.current, image_purged_at: 1.hour.ago)
+    assert_equal 1, CameraAlert.purge_expired_images!
+    assert_equal [{}, "confirming", nil], [@stored_objects, alert.reload.status, alert.image_key]
   end
 
   # Orphaned pictures
@@ -143,6 +155,36 @@ class CameraAlertRetentionTest < ActiveSupport::TestCase
   test "keeps the pictures of every alert that exists, whatever its status" do
     CameraAlert::STATUSES.each { |status| alert_with_picture(status:) }
     assert_nothing_deleted { assert_equal 0, CameraAlerts::ImageStore.purge_orphans! }
+  end
+
+  test "deletes the orphans of a revoked node" do
+    @node.revoke!
+    store_pair(BSON::ObjectId.new)
+    assert_equal 2, CameraAlerts::ImageStore.purge_orphans!
+    assert_empty @stored_objects
+  end
+
+  test "keeps the orphans of a node this database does not know" do
+    foreign = store_pair(BSON::ObjectId.new, node_id: BSON::ObjectId.new)
+    store_pair(BSON::ObjectId.new)
+    assert_equal 2, CameraAlerts::ImageStore.purge_orphans!
+    assert_equal foreign.sort, @stored_objects.keys.sort
+  end
+
+  test "deletes nothing when the database has no nodes" do
+    store_pair(BSON::ObjectId.new)
+    alert_with_picture
+    [CameraAlert, GunpaiNode].each(&:delete_all)
+    assert_nothing_deleted { assert_equal 0, CameraAlerts::ImageStore.purge_orphans! }
+  end
+
+  test "deletes nothing when the nodes cannot be loaded" do
+    store_pair(BSON::ObjectId.new)
+    assert_nothing_deleted do
+      GunpaiNode.stub(:pluck, ->(*) { raise Mongo::Error::SocketError, "gone" }) do
+        assert_raises(Mongo::Error::SocketError) { CameraAlerts::ImageStore.purge_orphans! }
+      end
+    end
   end
 
   test "keeps orphans that are not 30 days old" do
@@ -236,9 +278,9 @@ class CameraAlertRetentionTest < ActiveSupport::TestCase
     create_alert(_id: id, status:, received_at:, occurred_at: received_at, image_key:, thumbnail_key:, **attributes)
   end
 
-  def store_pair(id)
+  def store_pair(id, node_id: @node.id)
     @jpeg ||= real_jpeg
-    base = "camera_alerts/#{@node.id}/#{id}"
+    base = "camera_alerts/#{node_id}/#{id}"
     ["#{base}.jpg", "#{base}_thumb.webp"].each { |key| @stored_objects[key] = @jpeg }
   end
 
@@ -289,10 +331,11 @@ class CameraAlertRetentionTest < ActiveSupport::TestCase
   end
 
   def assert_nothing_deleted
-    before = @stored_objects.dup
+    before = @stored_objects.keys.sort
+    deletes = requests(:delete_object).size
     yield
-    assert_equal before.keys.sort, @stored_objects.keys.sort
-    assert_empty requests(:delete_object)
+    assert_equal before, @stored_objects.keys.sort
+    assert_equal deletes, requests(:delete_object).size
   end
 
   def assert_untouched(*alerts)

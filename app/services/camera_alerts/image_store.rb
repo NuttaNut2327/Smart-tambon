@@ -7,8 +7,8 @@ module CameraAlerts
     class Unavailable < StandardError; end
 
     PREFIX = "camera_alerts/"
-    # The keys that store! writes, with the alert's id.
-    KEY_FORMAT = /\A#{PREFIX}[0-9a-f]{24}\/(?<alert_id>[0-9a-f]{24})(\.jpg|_thumb\.webp)\z/
+    # The keys that store! writes, with the ids of the node and the alert.
+    KEY_FORMAT = /\A#{PREFIX}(?<node_id>[0-9a-f]{24})\/(?<alert_id>[0-9a-f]{24})(\.jpg|_thumb\.webp)\z/
     STORAGE_ERRORS = [Aws::S3::Errors::ServiceError, Seahorse::Client::NetworkingError].freeze
 
     def self.store!(alert_id:, node_id:, data:)
@@ -48,7 +48,8 @@ module CameraAlerts
     end
 
     # Deletes old pictures whose alert was never saved and returns how many objects that were. The whole search comes
-    # first, so nothing is deleted when the listing or a lookup fails.
+    # first, so nothing is deleted when the listing or a lookup fails. Pictures of unknown nodes stay: they belong to another
+    # installation, or this database has lost its data. Nodes are only ever revoked, so a node of our own is always known.
     def self.purge_orphans!(now = Time.current)
       orphaned_keys(now - CameraAlert::IMAGE_RETENTION).count do |key|
         delete(key)
@@ -60,10 +61,11 @@ module CameraAlerts
 
     # Looks up the alerts of one listing page, up to 1000 objects, at a time.
     def self.orphaned_keys(cutoff)
+      node_ids = GunpaiNode.pluck(:_id).to_set(&:to_s)
       guard do
         client.list_objects_v2(bucket:, prefix: PREFIX).flat_map do |page|
-          old = page.contents.select { |object| object.last_modified < cutoff }
-          ids_by_key = old.to_h { |object| [object.key, KEY_FORMAT.match(object.key)&.[](:alert_id)] }.compact
+          old = page.contents.select { |object| object.last_modified < cutoff }.filter_map { |object| KEY_FORMAT.match(object.key) }
+          ids_by_key = old.select { |key| node_ids.include?(key[:node_id]) }.to_h { |key| [key.string, key[:alert_id]] }
           next [] if ids_by_key.empty?
 
           ids = ids_by_key.values.uniq.map { |id| BSON::ObjectId.from_string(id) }

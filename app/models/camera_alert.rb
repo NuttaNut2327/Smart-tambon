@@ -62,6 +62,8 @@ class CameraAlert
 
   # An alert being confirmed is still under review until its incident exists.
   scope :awaiting_review, -> { where(:status.in => AWAITING_REVIEW) }
+  # A picture that is already marked stays deletable after a confirm, because that confirm did not use it.
+  scope :image_deletable, -> { any_of({ :status.in => IMAGE_EXPIRES }, { :image_purged_at.ne => nil }) }
   # The id settles alerts of the same second, so that pages never repeat or skip one.
   scope :newest_first, -> { order_by(occurred_at: :desc, _id: :desc) }
 
@@ -78,7 +80,7 @@ class CameraAlert
   # delete fails keeps its keys, so the next run tries again.
   def self.purge_expired_images!(now = Time.current)
     failures = []
-    expired = where(:status.in => IMAGE_EXPIRES, :received_at.lte => now - IMAGE_RETENTION, image_key: { "$type" => "string" })
+    expired = image_deletable.where(:received_at.lte => now - IMAGE_RETENTION, image_key: { "$type" => "string" })
     purged = expired.count do |alert|
       alert.purge_image!
     rescue StandardError => error
@@ -118,10 +120,10 @@ class CameraAlert
 
   # First marks the picture as gone, in one write that requires that the alert is still unconfirmed. A confirm that claimed
   # the alert earlier makes that write fail and keeps the picture. A later one sees the mark and never uses the picture.
-  # The mark stays when the delete fails, because a delete whose reply was lost may still be applied at any time.
+  # The mark stays when the delete fails, because a delete whose reply was lost may still be applied at any time. The next
+  # run then finishes the delete, whatever became of the alert.
   def purge_image!
-    marked = self.class.where(_id: id, :status.in => IMAGE_EXPIRES)
-                 .find_one_and_update({ "$set" => { image_purged_at: Time.current } })
+    marked = self.class.image_deletable.where(_id: id).find_one_and_update({ "$set" => { image_purged_at: Time.current } })
     return false unless marked
 
     CameraAlerts::ImageStore.delete(marked.image_key, marked.thumbnail_key)
