@@ -1144,13 +1144,14 @@ document.addEventListener("DOMContentLoaded", () => {
       if (placeDetail) placeDetail.hidden = true;
       return;
     }
-    const cctvFeature = map.forEachFeatureAtPixel(event.pixel, (candidate) => candidate.get("cctvCamera") ? candidate : null);
-    if (cctvFeature) { showCctvDetail(cctvFeature.get("cctvCamera")); return; }
     if (detailImage) detailImage.hidden = true;
-    const activityFeature = map.forEachFeatureAtPixel(event.pixel, (candidate) => candidate.get("activity") ? candidate : null);
-    if (activityFeature) { showActivityDetail(activityFeature.get("activity")); return; }
+    // Before the camera, because an incident from a camera alert lies exactly on its camera.
     const incidentFeature = map.forEachFeatureAtPixel(event.pixel, (candidate) => candidate.get("cityIncident") ? candidate : null);
     if (incidentFeature) { showIncidentDetail(incidentFeature.get("cityIncident")); return; }
+    const cctvFeature = map.forEachFeatureAtPixel(event.pixel, (candidate) => candidate.get("cctvCamera") ? candidate : null);
+    if (cctvFeature) { showCctvDetail(cctvFeature.get("cctvCamera")); return; }
+    const activityFeature = map.forEachFeatureAtPixel(event.pixel, (candidate) => candidate.get("activity") ? candidate : null);
+    if (activityFeature) { showActivityDetail(activityFeature.get("activity")); return; }
     const datasetFeature = map.forEachFeatureAtPixel(event.pixel, (candidate) => candidate.get("importedDataset") ? candidate : null);
     if (datasetFeature) { showImportedDatasetDetail(datasetFeature.get("importedDataset")); return; }
     const placeFeature = map.forEachFeatureAtPixel(event.pixel, (candidate, layer) => layer === placesLayer ? candidate : null);
