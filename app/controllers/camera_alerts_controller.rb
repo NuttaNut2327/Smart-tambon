@@ -12,6 +12,8 @@ class CameraAlertsController < ApplicationController
     CameraAlerts::Confirm::NotPending => "รายการนี้ถูกตรวจแล้ว"
   }.freeze
 
+  # Before the sign-in check, which would remember the address and return to it after the next sign-in.
+  prepend_before_action :refuse_signed_out_refresh, only: %i[index summary]
   before_action :set_alert, only: %i[image dismiss confirm]
 
   def index
@@ -47,13 +49,21 @@ class CameraAlertsController < ApplicationController
 
     if @alert.dismiss!(user: current_user, reason: params[:reason])
       redirect_to camera_alerts_path, notice: "ปัดตกแจ้งเตือนแล้ว"
+    elsif @alert.status == "pending" && @alert.incident_open?
+      open_incident({}) # Only finishes the alert, because the incident exists.
     else
       redirect_to camera_alerts_path, alert: "รายการนี้ถูกตรวจแล้ว"
     end
   end
 
   def confirm
-    result = CameraAlerts::Confirm.call(alert: @alert, user: current_user, attributes: confirm_params)
+    open_incident(confirm_params)
+  end
+
+  private
+
+  def open_incident(attributes)
+    result = CameraAlerts::Confirm.call(alert: @alert, user: current_user, attributes:)
     path = incident_path_for(result.incident)
     if result.photo_failed
       redirect_to path, alert: "เปิดเหตุการณ์แล้ว แต่แนบภาพไม่สำเร็จ"
@@ -68,7 +78,10 @@ class CameraAlertsController < ApplicationController
     redirect_to camera_alerts_path, alert: CONFIRM_REFUSALS.fetch(error.class)
   end
 
-  private
+  # The pages refresh in the background, also after the session has ended.
+  def refuse_signed_out_refresh
+    head :unauthorized if (action_name == "summary" || params[:fragment] == "list") && !user_signed_in?
+  end
 
   def confirm_params
     params.require(:incident).permit(*CameraAlerts::Confirm::ATTRIBUTES)

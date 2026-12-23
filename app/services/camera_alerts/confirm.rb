@@ -1,7 +1,7 @@
 module CameraAlerts
-  # Opens the one incident of a confirmed alert. The alert is claimed first, together with the id its incident will get,
-  # so whoever continues an abandoned claim finds the incident instead of creating another. Every later write to the
-  # alert requires this claim, so someone who was too slow and got overtaken changes nothing.
+  # Opens the one incident of a confirmed alert. The first claim also fixes the id its incident will get, and every later
+  # attempt uses that id, so an insert that lands late can never become a second incident. Every write to the alert after
+  # the claim requires that claim, so someone who was too slow and got overtaken changes nothing.
   class Confirm
     class Unmapped < StandardError; end
     class NoResponsibleUser < StandardError; end
@@ -35,7 +35,7 @@ module CameraAlerts
       return already_confirmed(@alert) if @alert.status == "confirmed"
       raise NotPending if @alert.status == "dismissed"
 
-      # An abandoned claim may have got as far as the incident, and then only the rest is left to do.
+      # An earlier attempt may have got as far as the incident, and then only the rest is left to do.
       earlier = find_incident(@alert.incident_id)
       draft = earlier ? nil : build_incident
       claimed = claim(draft)
@@ -45,7 +45,9 @@ module CameraAlerts
       incident = earlier || create(draft)
       notify(incident)
       photo_failed = !attach_photo(incident)
-      Result.new(incident:, already_confirmed: !finish(incident) || earlier.present?, photo_failed:)
+      finished = finish(incident)
+      withdraw_if_dismissed(incident) unless finished
+      Result.new(incident:, already_confirmed: !finished || earlier.present?, photo_failed:)
     end
 
     private
@@ -78,7 +80,7 @@ module CameraAlerts
       raise Mongoid::Errors::Validations, incident if incident.errors.any?
     end
 
-    # One conditional write. A pending alert has no incident_id and gets the draft's; an abandoned claim keeps its own.
+    # One conditional write. The alert gets the draft's id only when no earlier attempt has given it one.
     def claim(draft)
       @claimed_at = Time.current
       claimed = CameraAlert.where(_id: @alert.id).any_of(
@@ -122,7 +124,7 @@ module CameraAlerts
     def release_and_raise(error)
       begin
         update_claimed({ "$set" => { status: "pending", updated_at: Time.current },
-                         "$unset" => { claimed_at: "", claimed_by: "", incident_id: "" } })
+                         "$unset" => { claimed_at: "", claimed_by: "" } })
       rescue Mongo::Error => release_error
         Rails.logger.error("Camera alert #{@alert.id} stays claimed: #{release_error.class}")
       end
@@ -153,6 +155,14 @@ module CameraAlerts
       update_claimed({ "$set" => { status: "confirmed", decided_by: @user.username, decided_by_user_id: @user.id,
                                    decided_at: now, updated_at: now },
                        "$push" => { histories: history("ยืนยันเป็นเหตุการณ์ #{incident.reference_code}") } })
+    end
+
+    # The insert took so long that the alert was released and dismissed. The incident is hidden like a deleted one.
+    def withdraw_if_dismissed(incident)
+      return unless CameraAlert.where(_id: @alert.id, status: "dismissed").exists?
+
+      incident.set(deleted_at: Time.current, deleted_by: @user.username)
+      raise NotPending
     end
 
     def own_claim = CameraAlert.where(_id: @alert.id, status: "confirming", claimed_at: @claimed_at)

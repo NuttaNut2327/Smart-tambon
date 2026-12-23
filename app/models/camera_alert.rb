@@ -30,7 +30,7 @@ class CameraAlert
   field :image_purged_at, type: Time
   field :claimed_at, type: Time
   field :claimed_by, type: String
-  field :incident_id, type: BSON::ObjectId
+  field :incident_id, type: BSON::ObjectId # Fixed by the first attempt to confirm. Only the status says whether it succeeded.
   field :incident_notified_at, type: Time # When the notification about the new incident was queued.
   field :dismiss_reason, type: String
   field :decided_by, type: String
@@ -97,11 +97,17 @@ class CameraAlert
     status == "pending" || (status == "confirming" && claimed_at.present? && claimed_at <= CLAIM_TIMEOUT.ago)
   end
 
-  # One conditional write, so only the first decision on an alert counts. False when it was already decided.
+  # True for a pending alert when an attempt to confirm it seemed to fail but its incident was created after all.
+  def incident_open? = incident_id.present? && Incident.where(_id: incident_id, deleted_at: nil).exists?
+
+  # One conditional write, so only the first decision on an alert counts. False when it was already decided or has an
+  # open incident. Matching incident_id makes sure that no attempt to confirm came after that check.
   def dismiss!(user:, reason:)
     label = DISMISS_REASONS[reason] || raise(ArgumentError, "unknown dismiss reason")
+    return false if incident_open?
+
     now = Time.current
-    updated = self.class.where(_id: id, status: "pending").find_one_and_update(
+    updated = self.class.where(_id: id, status: "pending", incident_id:).find_one_and_update(
       { "$set" => { status: "dismissed", dismiss_reason: reason, decided_by: user.username, decided_by_user_id: user.id,
                     decided_at: now, updated_at: now },
         "$push" => { histories: { "title" => "ปัดตก: #{label}", "occurred_at" => now.utc.iso8601, "actor" => user.username } } }

@@ -145,12 +145,62 @@ class CameraAlertsConfirmTest < ActiveSupport::TestCase
     assert_pending
   end
 
-  test "an insert that failed returns the alert to pending" do
-    on_insert { raise Mongo::Error::SocketError, "gone" }
-    assert_raises(Mongo::Error::SocketError) { confirm(user: @staff) }
-    assert_pending
-    stop_intercepting
-    assert confirm(user: @admin).incident.persisted?
+  test "an insert that failed returns the alert to pending, and the next confirm uses the same id" do
+    attempted_id = fail_insert
+    assert_pending incident_id: attempted_id
+    result = confirm(user: @admin)
+    assert_equal [attempted_id, false, 1], [result.incident.id, result.already_confirmed, Incident.count]
+    assert_equal "confirmed", @alert.reload.status
+  end
+
+  test "an insert that lands after the alert went back to pending is finished by the next confirm" do
+    late_insert = nil
+    fail_insert { |insert| late_insert = insert }
+    assert_pending incident_id: @alert.reload.incident_id
+    late_insert.call
+    result = confirm(user: @admin)
+    assert_equal [@alert.incident_id, true, 1], [result.incident.id, result.already_confirmed, Incident.count]
+    assert_equal ["confirmed", 1], [@alert.reload.status, Incident.first.photos.size]
+    assert_enqueued_jobs 1, only: NotificationDispatchJob
+  end
+
+  test "an insert that lands during the next confirm still leaves one incident" do
+    late_insert = nil
+    fail_insert { |insert| late_insert = insert }
+    on_insert { |insert| late_insert.call; insert.call }
+    confirm(user: @admin)
+    assert_equal ["confirmed", 1], [@alert.reload.status, Incident.count]
+    assert_enqueued_jobs 1, only: NotificationDispatchJob
+  end
+
+  test "a pending alert whose incident exists cannot be dismissed" do
+    late_insert = nil
+    fail_insert { |insert| late_insert = insert }
+    loaded_before = CameraAlert.find(@alert.id)
+    late_insert.call
+    assert_not loaded_before.dismiss!(user: @admin, reason: "duplicate")
+    assert_equal "pending", @alert.reload.status
+    Incident.first.set(deleted_at: Time.current)
+    assert @alert.dismiss!(user: @admin, reason: "duplicate")
+  end
+
+  test "an alert whose insert failed can be dismissed" do
+    before_the_attempt = CameraAlert.find(@alert.id)
+    fail_insert
+    # Loaded without the incident id, so it could not check whether that incident exists.
+    assert_not before_the_attempt.dismiss!(user: @admin, reason: "duplicate")
+    assert @alert.reload.dismiss!(user: @admin, reason: "duplicate")
+  end
+
+  test "a claimant whose alert was dismissed meanwhile withdraws its incident" do
+    on_insert do |insert|
+      CameraAlert.find(@alert.id).set(status: "pending") # Someone took over the claim and failed.
+      assert CameraAlert.find(@alert.id).dismiss!(user: @admin, reason: "duplicate")
+      insert.call
+    end
+    assert_raises(CameraAlerts::Confirm::NotPending) { confirm(user: @staff) }
+    assert_equal ["dismissed", 0], [@alert.reload.status, Incident.visible_to(@staff).count]
+    assert_no_enqueued_jobs only: NotificationDispatchJob
   end
 
   test "an insert whose reply was lost counts as created" do
@@ -268,9 +318,20 @@ class CameraAlertsConfirmTest < ActiveSupport::TestCase
 
   def abandon_claim = CameraAlert.find(@alert.id).set(status: "confirming", claimed_at: 3.minutes.ago)
 
-  def assert_pending
+  # A confirm whose insert fails. Returns the id the incident would have had.
+  def fail_insert
+    on_insert do |insert|
+      yield insert if block_given?
+      raise Mongo::Error::SocketError, "gone"
+    end
+    assert_raises(Mongo::Error::SocketError) { confirm(user: @staff) }
+    stop_intercepting
+    CameraAlert.find(@alert.id).incident_id
+  end
+
+  def assert_pending(incident_id: nil)
     @alert.reload
-    assert_equal ["pending", nil, nil, nil, 0], [@alert.status, @alert.incident_id, @alert.claimed_at, @alert.claimed_by, Incident.count]
+    assert_equal ["pending", incident_id, nil, nil, 0], [@alert.status, @alert.incident_id, @alert.claimed_at, @alert.claimed_by, Incident.count]
     assert_no_enqueued_jobs only: NotificationDispatchJob
   end
 
