@@ -48,12 +48,21 @@ module CameraAlerts
                                     received_at: @received_at, **attributes, **keys)
         Result.new(alert:, duplicate: false)
       rescue StandardError => error
-        ImageStore.discard(*keys.values)
-        # Another request stored the same event between the lookup and the insert.
-        raise unless error.is_a?(Mongo::Error::OperationFailure) && error.code == DUPLICATE_KEY
+        stored = stored_after(error, id, event_id)
+        ImageStore.discard(*keys.values) unless stored&.id == id
+        raise error unless stored
 
-        Result.new(alert: find(event_id) || raise, duplicate: true)
+        Result.new(alert: stored, duplicate: stored.id != id)
       end
+    end
+
+    # A failed insert may still have been applied when only its reply was lost, so the database decides whether an alert
+    # exists. When that lookup fails too, the original error is raised and the pictures stay: an alert may need them.
+    def stored_after(error, id, event_id)
+      duplicate_key = error.is_a?(Mongo::Error::OperationFailure) && error.code == DUPLICATE_KEY
+      duplicate_key ? find(event_id) : CameraAlert.where(_id: id).first
+    rescue StandardError
+      raise error
     end
 
     def attributes

@@ -192,6 +192,56 @@ class Api::GunpaiAlertsTest < ActionDispatch::IntegrationTest
     assert_refused 503
   end
 
+  test "an insert whose reply is lost keeps the alert and its pictures" do
+    create = CameraAlert.method(:create!)
+    reply_lost = lambda do |**attributes|
+      create.call(attributes)
+      raise Mongo::Error::SocketError, "reply lost"
+    end
+    CameraAlert.stub(:create!, reply_lost) { post_alert payload }
+    assert_response :created
+    alert = CameraAlert.first
+    assert_equal({ "status" => "accepted", "id" => alert.id.to_s }, response.parsed_body)
+    assert_pictures_kept alert
+
+    post_alert payload
+    assert_response :ok
+    assert_equal({ "status" => "duplicate", "id" => alert.id.to_s }, response.parsed_body)
+    assert_pictures_kept alert
+  end
+
+  # The driver may repeat an insert whose first reply was lost, and then reports our own document as the duplicate.
+  test "a duplicate error caused by our own insert is still an accepted alert" do
+    create = CameraAlert.method(:create!)
+    inserted_twice = ->(**attributes) { 2.times { create.call(attributes) } }
+    CameraAlert.stub(:create!, inserted_twice) { post_alert payload }
+    assert_response :created
+    assert_equal "accepted", response.parsed_body["status"]
+    assert_pictures_kept CameraAlert.first
+  end
+
+  test "keeps the pictures when it cannot tell whether the alert was saved" do
+    where = CameraAlert.method(:where)
+    down = false
+    lookup = ->(*args, **options) { down ? raise(Mongo::Error::SocketError, "lookup failed") : where.call(*args, **options) }
+    insert = lambda do |**|
+      down = true
+      raise Mongo::Error::SocketError, "insert failed"
+    end
+    CameraAlert.stub(:create!, insert) do
+      CameraAlert.stub(:where, lookup) do
+        error = assert_raises(Mongo::Error::SocketError) { CameraAlerts::Ingest.call(node: @node, payload: payload) }
+        assert_match(/insert failed/, error.message)
+        assert_equal 2, @stored_objects.size
+
+        down = false
+        post_alert payload
+        assert_response 503
+        assert_equal 4, @stored_objects.size
+      end
+    end
+  end
+
   test "an edge clock ahead of time is accepted and is not late" do
     post_alert payload(occurred_at: 1.hour.from_now.iso8601)
     assert_response :created
@@ -269,6 +319,11 @@ class Api::GunpaiAlertsTest < ActionDispatch::IntegrationTest
     assert_equal "application/json", response.media_type
     assert response.parsed_body["error"].present?
     assert_equal [0, 0], [CameraAlert.count, @stored_objects.size]
+  end
+
+  def assert_pictures_kept(alert)
+    assert_equal 1, CameraAlert.count
+    assert_equal [alert.image_key, alert.thumbnail_key].sort, @stored_objects.keys.sort
   end
 
   def image_client = CameraAlerts::ImageStore.instance_variable_get(:@client)
