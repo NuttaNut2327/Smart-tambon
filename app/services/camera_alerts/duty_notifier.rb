@@ -36,12 +36,13 @@ module CameraAlerts
       not_queued(error.class)
     end
 
-    # An alert that reached no channel does not count towards the limit, so the next one is tried.
+    # Once a send was attempted the alert counts towards the limit, even when it failed: after a timeout the provider may
+    # still have posted the message. Only an alert for which nothing was attempted leaves the next one free to send.
     def deliver
       return withdraw unless CameraAlert::AWAITING_REVIEW.include?(@alert.status)
 
       deliveries = Notifications::Service.call(organization_key: @alert.organization_key, event: TAG, variables:, body: BODY)
-      withdraw if deliveries.none?(&:sent?)
+      withdraw if deliveries.empty?
     end
 
     private

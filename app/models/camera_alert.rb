@@ -39,7 +39,7 @@ class CameraAlert
   field :decided_by, type: String
   field :decided_by_user_id, type: Integer
   field :decided_at, type: Time
-  field :duty_notified_at, type: Time # When the after-hours message was queued. Nil again when it reached no channel.
+  field :duty_notified_at, type: Time # When the after-hours message was queued. Nil again when no send was attempted.
   field :histories, type: Array, default: []
 
   index({ node_id: 1, event_id: 1 }, { unique: true })

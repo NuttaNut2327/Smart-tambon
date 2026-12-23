@@ -125,30 +125,58 @@ class CameraAlertsDutyTest < ActionDispatch::IntegrationTest
     assert notify(duty_alert(node: other))
   end
 
-  test "an alert that reached no channel does not silence the next one" do
+  test "a failed send counts, because the provider may have posted the message" do
     @failing = ["กลุ่มเวร"]
-    alert = duty_alert
-    assert notify(alert)
-    assert_not_nil alert.reload.duty_notified_at
+    first = duty_alert
+    assert notify(first)
     deliver_queued
-    assert_nil alert.reload.duty_notified_at
+    2.times do
+      travel 5.seconds
+      assert_not notify
+      deliver_queued
+    end
+    assert_equal ["กลุ่มเวร"], @sent.map(&:first)
+    assert_equal "failed", NotificationDelivery.find_by(tag: TAG).status
+    assert_not_nil first.reload.duty_notified_at
 
-    create_channel("กลุ่มสำรอง", tags: [TAG])
+    travel 5.minutes
+    assert notify
+    deliver_queued
+    assert_equal 2, @sent.size
+  end
+
+  test "a send that raises counts too" do
     alert = duty_alert
     assert notify(alert)
-    deliver_queued
-    assert_equal ["กลุ่มสำรอง"], @sent.map(&:first)
+    Notifications::Service.stub(:call, ->(**) { raise Mongo::Error, "lost" }) do
+      assert_raises(Mongo::Error) { perform_enqueued_jobs }
+    end
     assert_not_nil alert.reload.duty_notified_at
     assert_not notify
   end
 
-  test "an alert decided before the message goes out is not announced" do
+  test "an alert with no channel left to deliver to does not silence the next one" do
+    alert = duty_alert
+    assert notify(alert)
+    @duty.set(enabled: false)
+    deliver_queued
+    assert_empty @sent
+    assert_nil alert.reload.duty_notified_at
+
+    @duty.set(enabled: true)
+    assert notify
+    deliver_queued
+    assert_equal ["กลุ่มเวร"], @sent.map(&:first)
+  end
+
+  test "an alert decided before the message goes out is not announced and does not silence the next one" do
     alert = duty_alert
     assert notify(alert)
     assert alert.dismiss!(user: @staff, reason: "false_detection")
     deliver_queued
     assert_empty @sent
     assert_nil alert.reload.duty_notified_at
+    assert notify
   end
 
   test "a duplicate POST never sends again" do
@@ -224,9 +252,9 @@ class CameraAlertsDutyTest < ActionDispatch::IntegrationTest
     sender_for = lambda do |channel, _setting = nil|
       Object.new.tap do |sender|
         sender.define_singleton_method(:deliver) do |text, data: {}, **|
-          raise Notifications::Senders::DeliveryError, "ทดสอบล้มเหลว" if failing.include?(channel.name)
-
+          # Recorded first, like a provider that posts the message but whose answer is lost.
           sent << [channel.name, text, data]
+          raise Notifications::Senders::DeliveryError, "ทดสอบล้มเหลว" if failing.include?(channel.name)
         end
       end
     end
