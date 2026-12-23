@@ -3,6 +3,7 @@
 module GunpaiFixtures
   def create_gunpai_world
     GunpaiNode.create_indexes
+    CameraAlert.create_indexes
     @gunpai_province = Province.create!(code: "G95", name_th: "จังหวัดทดสอบกล้อง")
     @subdistrict = gunpai_subdistrict("G9501", "ตำบลกล้องหนึ่ง", 100.0)
     @other_subdistrict = gunpai_subdistrict("G9502", "ตำบลกล้องสอง", 101.0)
@@ -18,6 +19,7 @@ module GunpaiFixtures
   end
 
   def destroy_gunpai_world
+    CameraAlert.delete_all
     GunpaiNode.delete_all
     User.where("username LIKE ?", "gunpai\\_%").destroy_all
     @gunpai_province&.destroy

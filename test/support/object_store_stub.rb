@@ -2,7 +2,8 @@ require "aws-sdk-s3"
 
 # Swaps the MinIO client used by the image services for an in-memory stubbed S3 client.
 module ObjectStoreStub
-  SERVICES = [ImageLibrary, IncidentPhotoUploadService, ProjectPhotoUploadService, FiscalYearBudgetAttachmentService].freeze
+  SERVICES = [ImageLibrary, IncidentPhotoUploadService, ProjectPhotoUploadService, FiscalYearBudgetAttachmentService,
+              CameraAlerts::ImageStore].freeze
 
   def stub_object_store
     @stored_objects = {}

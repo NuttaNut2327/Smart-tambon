@@ -6,5 +6,6 @@ Rails.application.config.filter_parameters += [
   :pa_mqtt_host, # A pasted broker URL may contain credentials.
   :token,
   :authenticity_token,
-  :reset_password_token
+  :reset_password_token,
+  :image_base64
 ]

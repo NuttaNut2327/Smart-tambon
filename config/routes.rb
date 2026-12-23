@@ -270,6 +270,9 @@ Rails.application.routes.draw do
     resources :pm25_readings, only: :create
     resources :water_level_readings, only: :create
     resources :location_readings, only: :create
+    namespace :gunpai do
+      resources :alerts, only: :create
+    end
     get "sensors", to: "sensors#index"
     get "sensors/:sensor_type/:sensor_id/readings", to: "sensors#readings", as: :sensor_readings
     resource :access_area, only: :show
