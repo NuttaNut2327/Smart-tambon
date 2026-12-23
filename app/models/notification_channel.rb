@@ -24,6 +24,15 @@ class NotificationChannel
     "camera_alert.created" => "แจ้งเตือนจากกล้อง (ยังไม่ยืนยัน)"
   }.freeze
 
+  # Groups and systems of the staff. Everyone can see or hear the other kinds.
+  STAFF_KINDS = %w[line telegram signal webhook].freeze
+  # Nobody has checked these yet, so they never go to the public.
+  STAFF_ONLY_TAGS = %w[camera_alert.created].freeze
+
+  def self.tag_allowed?(kind, tag) = STAFF_KINDS.include?(kind) || STAFF_ONLY_TAGS.exclude?(tag)
+  # The tags a channel of this kind can select.
+  def self.tags_for(kind) = TAGS.select { |tag, _label| tag_allowed?(kind, tag) }
+
   field :organization_key, type: String
   field :name, type: String
   field :kind, type: String, default: "line"
@@ -46,6 +55,7 @@ class NotificationChannel
   validates :kind, inclusion: { in: KINDS.keys }
   validate :target_must_match_kind
   validate :tags_must_be_known
+  validate :tags_must_suit_kind, if: -> { new_record? || tags_changed? || kind_changed? }
   validate :validate_pa_status_topic, if: -> { kind == "pa_mqtt" }
   validates :target, uniqueness: { scope: :kind, message: "Topic คำสั่งนี้ถูกใช้แล้ว" },
     if: -> { kind == "pa_mqtt" && target.present? && (new_record? || target_changed?) }
@@ -57,7 +67,8 @@ class NotificationChannel
   def kind_label = KINDS.dig(kind, :label) || kind
   def kind_icon = KINDS.dig(kind, :icon) || "notifications"
   def tag_labels = tags.map { |tag| TAGS.fetch(tag, tag) }
-  def subscribed?(tag) = tags.include?(tag.to_s)
+  # Also checked when sending, because a stored channel may have a tag that its kind cannot select.
+  def subscribed?(tag) = tags.include?(tag.to_s) && self.class.tag_allowed?(kind, tag.to_s)
 
   def masked_target
     return target if kind == "webhook" || target.to_s.length <= 10
@@ -113,5 +124,10 @@ class NotificationChannel
   def tags_must_be_known
     unknown = tags - TAGS.keys
     errors.add(:tags, "ไม่รู้จัก #{unknown.join(', ')}") if unknown.any?
+  end
+
+  def tags_must_suit_kind
+    refused = tags.reject { |tag| self.class.tag_allowed?(kind, tag) }
+    errors.add(:tags, "#{refused.map { |tag| TAGS.fetch(tag) }.join(', ')} เลือกได้เฉพาะช่องทางของเจ้าหน้าที่") if refused.any?
   end
 end

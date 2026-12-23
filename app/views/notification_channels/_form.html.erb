@@ -11,7 +11,7 @@
         <%= form.text_field :target, required: true, data: { notify_target: true }, placeholder: "C1234567890abcdef1234567890abcdef" %>
       </label>
       <fieldset class="settings-layers span-2"><legend>รับแจ้งเตือนเมื่อ (แท็ก)</legend>
-        <% NotificationChannel::TAGS.each do |tag, label| %>
+        <% NotificationChannel.tags_for(@channel.kind).each do |tag, label| %>
           <label class="settings-check"><%= check_box_tag "notification_channel[tags][]", tag, @channel.tags.include?(tag), id: "channel_tag_#{tag.tr('.', '_')}" %> <%= label %> <code><%= tag %></code></label>
         <% end %>
         <%= hidden_field_tag "notification_channel[tags][]", "" %>

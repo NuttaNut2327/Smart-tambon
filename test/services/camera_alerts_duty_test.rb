@@ -233,7 +233,49 @@ class CameraAlertsDutyTest < ActionDispatch::IntegrationTest
     assert_not NotificationTemplate.new(organization_key: "x", name: "x", tag: TAG, body: "x").valid?
   end
 
+  test "only staff channels can select the tag" do
+    targets = { "line" => "C#{"0" * 32}", "telegram" => "-1001234567890", "signal" => "+66812345678", "webhook" => "https://example.com/hook",
+                "facebook" => "1234567890", "instagram" => "1234567890", "pa_mqtt" => "smarttambon/950101/1" }
+    assert_equal NotificationChannel::KINDS.keys.sort, targets.keys.sort
+    accepted = targets.select { |kind, target| build_channel(kind, target, [TAG]).valid? }.keys
+    assert_equal %w[line telegram signal webhook], accepted
+    refused = build_channel("facebook", "1234567890", ["broadcast", TAG]).tap(&:valid?)
+    assert_equal [:tags], refused.errors.attribute_names
+    # Every other tag is still accepted everywhere.
+    targets.each { |kind, target| assert build_channel(kind, target, NotificationChannel::TAGS.keys - [TAG]).valid?, kind }
+
+    targets.each do |kind, target|
+      html = ApplicationController.render(partial: "notification_channels/form", assigns: { channel: build_channel(kind, target, []).tap(&:save!) })
+      offered = Nokogiri::HTML(html).css("input[type=checkbox][name='notification_channel[tags][]']").pluck("value")
+      assert_equal NotificationChannel::TAGS.keys - (accepted.include?(kind) ? [] : [TAG]), offered, kind
+    end
+  end
+
+  test "a public channel that already has the tag gets no alert and can still be edited" do
+    @duty.destroy
+    page = build_channel("facebook", "1234567890", ["broadcast", TAG], name: "เพจ")
+    page.save!(validate: false)
+    assert_not page.subscribed?(TAG)
+    assert page.subscribed?("broadcast")
+    alert = duty_alert
+    assert_no_enqueued_jobs { assert_not notify(alert) }
+    assert_nil alert.reload.duty_notified_at
+
+    create_channel("กลุ่มเวรใหม่", tags: [TAG])
+    assert notify
+    deliver_queued
+    assert_equal ["กลุ่มเวรใหม่"], @sent.map(&:first)
+
+    page = NotificationChannel.find(page.id)
+    assert page.update(enabled: false)
+    assert_not page.update(tags: [TAG])
+  end
+
   private
+
+  def build_channel(kind, target, tags, name: kind)
+    NotificationChannel.new(name:, organization_key: @node.organization_key, kind:, target:, tags:)
+  end
 
   def clear_notifications
     [NotificationDelivery, NotificationChannel, NotificationTemplate, NotificationSetting].each(&:delete_all)
