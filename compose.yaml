@@ -99,6 +99,8 @@ services:
       WEATHER_ADMIN_API_KEY: ${WEATHER_ADMIN_API_KEY:-}
       # GISTDA Disaster Open API system key (fallback when the settings page has none; each อบต. may set its own)
       GISTDA_API_KEY: ${GISTDA_API_KEY:-}
+      # Links in messages, when the central notification settings have no Public URL
+      APP_URL: ${APP_URL:-}
     extra_hosts: ["host.docker.internal:host-gateway"]
     ports: ["3000:3000"]
     volumes: [.:/rails, bundle_data:/usr/local/bundle]
