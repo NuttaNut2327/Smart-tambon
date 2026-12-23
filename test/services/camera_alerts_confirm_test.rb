@@ -45,7 +45,7 @@ class CameraAlertsConfirmTest < ActiveSupport::TestCase
 
     assert_equal 1, Incident.find(incident.id).photos.size
     image = LibraryImage.first
-    assert_equal ["incident", @staff.id, @subdistrict.id, @system_admin.username],
+    assert_equal ["incident", @staff.id, nil, @system_admin.username],
                  [image.source, image.owner_user_id, image.subdistrict_id, image.uploaded_by]
     @alert.reload
     assert_equal ["confirmed", incident.id, @system_admin.username, @system_admin.id],

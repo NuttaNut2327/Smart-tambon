@@ -303,6 +303,29 @@ class CameraAlertsTest < ActionDispatch::IntegrationTest
     assert_select "form[action*='/confirm']", count: 1
   end
 
+  test "only the node's organization gets the picture of a confirmed alert" do
+    alert = mapped_alert(**stored_picture(data: real_jpeg))
+    sign_in @staff
+    confirm alert
+    sign_out @staff
+    incident, image = Incident.first, LibraryImage.first
+    paths = [library_image_file_path(image), library_image_file_path(image, variant: "thumb"), incident_photo_path(incident, image.id)]
+    listed = -> { get(library_images_path(format: :json)); response.parsed_body["images"].map { |item| item["id"] } }
+
+    [@staff, @admin].each do |user|
+      sign_in user
+      assert_equal [image.id.to_s], listed.call
+      paths.each { |path| get(path); assert_response :success, path }
+      sign_out user
+    end
+
+    sign_in @outsider
+    assert_empty listed.call
+    paths.each { |path| get(path); assert_response :not_found, path }
+    patch library_image_path(image), params: { library_image: { title: "เปลี่ยน" } }
+    assert_equal image.title, image.reload.title
+  end
+
   test "confirming opens an incident with the values of the form" do
     alert = mapped_alert(**stored_picture(data: real_jpeg))
     sign_in @staff
