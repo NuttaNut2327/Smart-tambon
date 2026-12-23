@@ -4,7 +4,7 @@
   <main class="dashboard-main content">
     <header class="dashboard-header gis-topbar"><div><p class="topbar-kicker"><%= system_name %></p><span class="breadcrumb"><span id="selection-label"><%= activity_area %></span><b>›</b><span>กิจกรรมในพื้นที่</span></span></div><div class="header-avatar"><%= current_user.username.first.upcase %></div></header>
     <div class="dashboard-content users-page users-workspace">
-      <section class="city-heading users-title-row"><div><p class="page-kicker">ปฏิทินกิจกรรม</p><h1>กิจกรรมในพื้นที่</h1><p>บันทึกงานและกิจกรรมที่จัดในพื้นที่ รับเรื่องเพื่อติดตาม และสิ้นสุดอัตโนมัติตามเวลาที่กำหนด</p></div><%= link_to new_activity_path, class: "button-link primary" do %><span class="material-symbols-outlined">add</span>เพิ่มกิจกรรม<% end %></section>
+      <section class="city-heading users-title-row"><div><p class="page-kicker">ปฏิทินกิจกรรม</p><h1>กิจกรรมในพื้นที่</h1><p>บันทึกงานและกิจกรรมที่จัดในพื้นที่ พร้อมติดตามช่วงเวลาจัดงาน</p></div><%= link_to new_activity_path, class: "button-link primary" do %><span class="material-symbols-outlined">add</span>เพิ่มกิจกรรม<% end %></section>
       <% if notice.present? %><p class="activity-flash notice"><%= notice %></p><% end %>
       <% if alert.present? %><p class="activity-flash alert"><%= alert %></p><% end %>
       <nav class="activity-filters" aria-label="กรองกิจกรรม">
@@ -12,6 +12,8 @@
           <%= link_to activities_path(filter: key), class: ("active" if @filter == key), aria: { current: (@filter == key ? "page" : nil) } do %><%= label %><span><%= @counts[key] %></span><% end %>
         <% end %>
       </nav>
+      <div class="activity-layout">
+      <div class="activity-list-column">
       <% if @activities.empty? %>
         <section class="users-card activity-empty"><span class="material-symbols-outlined">event_available</span><b><%= @filter == "finished" ? "ยังไม่มีกิจกรรมที่สิ้นสุด" : "ยังไม่มีกิจกรรมที่กำลังจัดหรือกำลังจะเริ่ม" %></b><small>เพิ่มกิจกรรม เช่น งานประจำปี พร้อมช่วงวันเวลาและรูปหลัก แล้วกิจกรรมจะแสดงบนแผนที่</small></section>
       <% else %>
@@ -23,16 +25,16 @@
               <div class="activity-cover">
                 <% if cover %><%= image_tag incident_photo_path(activity, cover["id"], variant: "thumb"), alt: activity.title, loading: "lazy" %><% else %><span class="material-symbols-outlined"><%= activity.activity_icon %></span><% end %>
                 <span class="activity-phase"><%= activity.activity_phase_label %></span>
-                <% if current_user.can_manage_organization_data?(activity.owner_user_id) %>
-                  <details class="activity-card-menu" data-activity-card-menu>
-                    <summary aria-label="จัดการกิจกรรม"><span class="material-symbols-outlined">more_horiz</span></summary>
-                    <div class="activity-card-menu-list">
-                      <%= link_to edit_activity_path(activity) do %><span class="material-symbols-outlined">edit</span>แก้ไข<% end %>
-                      <%= button_to activity_path(activity), method: :delete, form: { data: { activity_delete: activity.title } } do %><span class="material-symbols-outlined">delete</span>ลบข้อมูล<% end %>
-                    </div>
-                  </details>
-                <% end %>
               </div>
+              <% if current_user.can_manage_organization_data?(activity.owner_user_id) %>
+                <details class="activity-card-menu" data-activity-card-menu>
+                  <summary aria-label="จัดการกิจกรรม"><span class="material-symbols-outlined">more_horiz</span></summary>
+                  <div class="activity-card-menu-list">
+                    <%= link_to edit_activity_path(activity) do %><span class="material-symbols-outlined">edit</span>แก้ไขข้อมูล<% end %>
+                    <%= button_to activity_path(activity), method: :delete, form: { data: { activity_delete: activity.title } } do %><span class="material-symbols-outlined">delete</span>ลบข้อมูล<% end %>
+                  </div>
+                </details>
+              <% end %>
               <div class="activity-body">
                 <small class="activity-type"><span class="material-symbols-outlined"><%= activity.activity_icon %></span><%= activity.activity_type_label %> · <%= activity.reference_code %></small>
                 <h2><%= activity.title %></h2>
@@ -40,24 +42,15 @@
                 <% if activity.location_name.present? %><p><span class="material-symbols-outlined">location_on</span><%= activity.location_name %></p><% end %>
                 <% if activity.organizer.present? || activity.expected_attendees.present? %><p><span class="material-symbols-outlined">groups</span><%= [activity.organizer, (activity.expected_attendees && "คาดผู้ร่วมงาน #{number_with_delimiter(activity.expected_attendees)} คน")].compact.join(" · ") %></p><% end %>
                 <% if activity.description.present? %><p class="activity-description"><%= activity.description %></p><% end %>
-                <div class="activity-footer">
-                  <span class="activity-status status-<%= activity.status %>"><%= activity.activity_status_label %><% if activity.received_by.present? %> โดย <%= activity.received_by %><% end %></span>
-                  <div class="activity-actions">
-                    <% if activity.status == "pending" && phase != "finished" %>
-                      <%= button_to acknowledge_activity_path(activity, filter: @filter), method: :patch, class: "button-link primary" do %><span class="material-symbols-outlined">task_alt</span>รับเรื่อง<% end %>
-                    <% end %>
-                  </div>
-                </div>
               </div>
               <template data-activity-detail-template>
                 <div class="activity-modal-hero phase-<%= phase %>">
                   <% if cover %><%= image_tag incident_photo_path(activity, cover["id"]), alt: activity.title, loading: "lazy" %><% else %><span class="material-symbols-outlined"><%= activity.activity_icon %></span><% end %>
-                  <span class="activity-phase"><%= activity.activity_phase_label %></span>
                 </div>
                 <div class="activity-modal-content">
                   <header class="activity-modal-heading">
                     <div><small><%= activity.activity_type_label %> · <%= activity.reference_code %></small><h2><%= activity.title %></h2></div>
-                    <span class="activity-status status-<%= activity.status %>"><%= activity.activity_status_label %><% if activity.received_by.present? %> โดย <%= activity.received_by %><% end %></span>
+                    <span class="activity-phase-inline phase-<%= phase %>"><%= activity.activity_phase_label %></span>
                   </header>
                   <section class="activity-modal-facts">
                     <div><span class="material-symbols-outlined">schedule</span><small>วันและเวลาจัดกิจกรรม</small><b><%= thai_period(activity.starts_at, activity.ends_at) %></b></div>
@@ -76,6 +69,14 @@
           <% end %>
         </section>
       <% end %>
+      </div>
+      <aside class="activity-calendar" aria-label="ปฏิทินกิจกรรม" data-activity-calendar>
+        <div class="activity-calendar-header"><button type="button" data-calendar-prev aria-label="เดือนก่อนหน้า"><span class="material-symbols-outlined">chevron_left</span></button><h2 data-calendar-month></h2><div><button type="button" data-calendar-next aria-label="เดือนถัดไป"><span class="material-symbols-outlined">chevron_right</span></button><button type="button" data-calendar-today>วันนี้</button></div></div>
+        <div class="activity-calendar-weekdays" aria-hidden="true"><span>จ</span><span>อ</span><span>พ</span><span>พฤ</span><span>ศ</span><span>ส</span><span>อา</span></div>
+        <div class="activity-calendar-days" data-calendar-days></div>
+        <section class="activity-calendar-agenda"><div class="activity-calendar-agenda-heading"><h3 data-calendar-selected-date></h3><span data-calendar-selected-count></span></div><div data-calendar-agenda></div></section>
+      </aside>
+      </div>
     </div>
   </main>
 </div>
@@ -83,6 +84,7 @@
   <button type="button" class="activity-modal-close" data-activity-modal-close aria-label="ปิด"><span class="material-symbols-outlined">close</span></button>
   <div data-activity-modal-body></div>
 </dialog>
+<script type="application/json" id="activity-calendar-data"><%= raw json_escape(@activities.map { |activity| { id: activity.id.to_s, title: activity.title, starts_at: activity.starts_at&.iso8601, ends_at: activity.ends_at&.iso8601, phase: activity.activity_phase, phase_label: activity.activity_phase_label, location: activity.location_name } }.to_json) %></script>
 <script>
   document.addEventListener("DOMContentLoaded", () => {
     document.querySelectorAll("[data-activity-delete]").forEach(form => form.addEventListener("submit", event => {
@@ -121,4 +123,76 @@
     const requestedCard = requestedActivityId && document.querySelector(`[data-activity-id="${CSS.escape(requestedActivityId)}"]`);
     if (requestedCard) openActivity(requestedCard);
   });
+  const initActivityCalendar = () => {
+    const calendar = document.querySelector("[data-activity-calendar]");
+    if (calendar) {
+      let events = [];
+      try { events = JSON.parse(document.getElementById("activity-calendar-data")?.textContent || "[]"); }
+      catch (error) { console.error("Activity calendar data could not be read", error); }
+      const now = new Date();
+      const selected = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      let month = new Date(selected.getFullYear(), selected.getMonth(), 1);
+      const dateKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+      const dayStart = value => { const date = new Date(value); return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime(); };
+      const eventsOn = date => events.filter(item => {
+        const day = date.getTime();
+        return day >= dayStart(item.starts_at) && day <= dayStart(item.ends_at);
+      });
+      const shortDate = date => new Intl.DateTimeFormat("th-TH", { day: "numeric", month: "short", year: "numeric" }).format(date);
+      const render = () => {
+        calendar.querySelector("[data-calendar-month]").textContent = new Intl.DateTimeFormat("th-TH", { month: "long", year: "numeric" }).format(month);
+        const days = calendar.querySelector("[data-calendar-days]");
+        days.replaceChildren();
+        const offset = (month.getDay() + 6) % 7;
+        const total = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+        for (let i = 0; i < offset; i++) { const blank = document.createElement("span"); blank.className = "activity-calendar-blank"; days.append(blank); }
+        for (let day = 1; day <= total; day++) {
+          const date = new Date(month.getFullYear(), month.getMonth(), day);
+          const matches = eventsOn(date);
+          const button = document.createElement("button"); button.type = "button"; button.className = "activity-calendar-day";
+          button.setAttribute("aria-label", `${shortDate(date)}${matches.length ? ` มี ${matches.length} กิจกรรม` : ""}`);
+          button.setAttribute("aria-pressed", String(dateKey(date) === dateKey(selected)));
+          if (dateKey(date) === dateKey(now)) button.classList.add("is-today");
+          const number = document.createElement("span"); number.textContent = day; button.append(number);
+          if (matches.length) {
+            button.classList.add("has-events");
+            const badge = document.createElement("span"); badge.className = "activity-calendar-event-count";
+            badge.textContent = `${matches.length} กิจกรรม`;
+            button.append(badge);
+          }
+          button.addEventListener("click", () => { selected.setFullYear(date.getFullYear(), date.getMonth(), date.getDate()); render(); });
+          days.append(button);
+        }
+        const matches = eventsOn(selected).sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
+        calendar.querySelector("[data-calendar-selected-date]").textContent = `กิจกรรมวันที่ ${shortDate(selected)}`;
+        calendar.querySelector("[data-calendar-selected-count]").textContent = `${matches.length} รายการ`;
+        const agenda = calendar.querySelector("[data-calendar-agenda]"); agenda.replaceChildren();
+        if (!matches.length) { const empty = document.createElement("p"); empty.className = "activity-agenda-empty"; empty.textContent = "ไม่มีกิจกรรมในวันนี้"; agenda.append(empty); }
+        matches.forEach(item => {
+          const row = document.createElement("button"); row.type = "button"; row.className = `activity-agenda-row phase-${item.phase}`;
+          const start = new Date(item.starts_at), end = new Date(item.ends_at);
+          const timeFormat = new Intl.DateTimeFormat("th-TH", { hour: "2-digit", minute: "2-digit" });
+          const time = document.createElement("span"); time.className = "activity-agenda-time";
+          time.textContent = `${timeFormat.format(start)} - ${timeFormat.format(end)} น.`;
+          if (dateKey(start) !== dateKey(end)) time.title = `${shortDate(start)} ${timeFormat.format(start)} น. – ${shortDate(end)} ${timeFormat.format(end)} น.`;
+          const body = document.createElement("span"); body.className = "activity-agenda-body";
+          const title = document.createElement("strong"); title.textContent = item.title; body.append(title);
+          if (item.location) { const location = document.createElement("small"); location.textContent = item.location; body.append(location); }
+          const status = document.createElement("span"); status.className = "activity-agenda-status"; status.textContent = item.phase_label;
+          row.append(time, body, status); row.addEventListener("click", () => document.querySelector(`[data-activity-id="${CSS.escape(item.id)}"]`)?.click()); agenda.append(row);
+        });
+      };
+      const moveMonth = amount => {
+        month = new Date(month.getFullYear(), month.getMonth() + amount, 1);
+        selected.setFullYear(month.getFullYear(), month.getMonth(), Math.min(selected.getDate(), new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()));
+        render();
+      };
+      calendar.querySelector("[data-calendar-prev]").addEventListener("click", () => moveMonth(-1));
+      calendar.querySelector("[data-calendar-next]").addEventListener("click", () => moveMonth(1));
+      calendar.querySelector("[data-calendar-today]").addEventListener("click", () => { selected.setFullYear(now.getFullYear(), now.getMonth(), now.getDate()); month = new Date(now.getFullYear(), now.getMonth(), 1); render(); });
+      render();
+    }
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initActivityCalendar, { once: true });
+  else initActivityCalendar();
 </script>

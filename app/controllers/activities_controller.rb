@@ -1,18 +1,18 @@
 # Planned activities in the area (annual fairs, ceremonies, markets), stored as Incident category "activity".
 class ActivitiesController < ApplicationController
   before_action :finish_expired_activities
-  before_action :set_activity, only: %i[show edit update destroy acknowledge]
+  before_action :set_activity, only: %i[show edit update destroy]
   before_action :require_activity_manager!, only: %i[edit update destroy]
 
-  FILTERS = { "current" => "กำลังจัด/กำลังจะเริ่ม", "finished" => "สิ้นสุดแล้ว", "all" => "ทั้งหมด" }.freeze
+  FILTERS = { "all" => "ทั้งหมด", "ongoing" => "กำลังจัด", "upcoming" => "กำลังจะเริ่ม", "finished" => "สิ้นสุด" }.freeze
 
   def index
-    @filter = FILTERS.key?(params[:filter]) ? params[:filter] : "current"
-    scope = Incident.visible_to(current_user).activities
-    @counts = { "current" => scope.where(:status.ne => "completed").count, "finished" => scope.where(status: "completed").count, "all" => scope.count }
-    scope = scope.where(:status.ne => "completed") if @filter == "current"
-    scope = scope.where(status: "completed") if @filter == "finished"
-    @activities = scope.to_a.sort_by { |activity| [%w[ongoing upcoming finished].index(activity.activity_phase), @filter == "finished" ? -activity.ends_at.to_i : activity.starts_at.to_i] }
+    @filter = FILTERS.key?(params[:filter]) ? params[:filter] : "all"
+    activities = Incident.visible_to(current_user).activities.to_a
+    @counts = { "all" => activities.size }
+    %w[ongoing upcoming finished].each { |phase| @counts[phase] = activities.count { |activity| activity.activity_phase == phase } }
+    @activities = activities.select { |activity| @filter == "all" || activity.activity_phase == @filter }
+      .sort_by { |activity| [%w[ongoing upcoming finished].index(activity.activity_phase), @filter == "finished" ? -activity.ends_at.to_i : activity.starts_at.to_i] }
   end
 
   def new
@@ -22,7 +22,7 @@ class ActivitiesController < ApplicationController
   # Preserve links already sent in notifications or left open in a browser, while
   # keeping activity details in the index modal instead of a separate page.
   def show
-    filter = @activity.status == "completed" ? "finished" : "current"
+    filter = @activity.activity_phase
     redirect_to activities_path(filter:, activity_id: @activity.id, anchor: "activity-#{@activity.id}")
   end
 
@@ -30,7 +30,7 @@ class ActivitiesController < ApplicationController
     @activity = Incident.new(activity_params)
     cover, photos, picked = uploads
     @activity.assign_attributes(
-      category: "activity", status: "pending", severity: "general",
+      category: "activity", status: "in_progress", severity: "general",
       user_id: current_user.id, owner_user_id: current_user.id, access_area_id: current_user.access_area&.id,
       report_source_type: "staff", report_source_name: "เจ้าหน้าที่",
       subdistrict_id: subdistrict_for(@activity) || current_user.subdistrict_id
@@ -52,7 +52,7 @@ class ActivitiesController < ApplicationController
     @activity.assign_attributes(activity_params)
     @activity.subdistrict_id = subdistrict_for(@activity) || @activity.subdistrict_id if @activity.latitude_changed? || @activity.longitude_changed?
     # Moving the end time into the future reopens an activity that had finished automatically.
-    @activity.status = @activity.received_at ? "in_progress" : "pending" if @activity.status == "completed" && @activity.ends_at&.future?
+    @activity.status = "in_progress" if @activity.status == "completed" && @activity.ends_at&.future?
     return render(:edit, status: :unprocessable_entity) unless location_allowed?(@activity) && @activity.save
 
     remove_photos(@activity)
@@ -66,15 +66,6 @@ class ActivitiesController < ApplicationController
   def destroy
     @activity.set(deleted_at: Time.current, deleted_by: current_user.username)
     redirect_to activities_path, notice: "ลบกิจกรรม #{@activity.title} เรียบร้อยแล้ว"
-  end
-
-  def acknowledge
-    return redirect_to activities_path, notice: "กิจกรรมนี้ถูกรับเรื่องแล้ว" unless @activity.status == "pending"
-
-    @activity.histories << history("รับเรื่องแล้ว", "เจ้าหน้าที่รับทราบกิจกรรมและติดตามจนสิ้นสุดตามเวลาที่กำหนด")
-    @activity.assign_attributes(status: "in_progress", received_by: current_user.username, received_by_user_id: current_user.id, received_at: Time.current)
-    @activity.save!(validate: false)
-    redirect_to activities_path(filter: params[:filter]), notice: "รับเรื่องกิจกรรม #{@activity.title} เรียบร้อยแล้ว"
   end
 
   private

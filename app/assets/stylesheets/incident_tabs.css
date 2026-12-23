@@ -348,6 +348,26 @@
   margin-bottom: 16px;
 }
 
+.incident-information-grid .incident-location-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.incident-information-grid .incident-mini-map {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 220px;
+}
+
+.incident-information-grid .incident-location-card > .incident-approximate-address {
+  margin: 0;
+}
+
+@media (max-width: 1000px) {
+  .incident-information-grid .incident-mini-map { flex: none; height: 240px; }
+}
+
 .incident-page-heading .incident-primary-action,
 .incident-header-actions .incident-secondary-action {
   flex: 0 0 auto;

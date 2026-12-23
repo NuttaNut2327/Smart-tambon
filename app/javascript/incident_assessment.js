@@ -213,8 +213,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const activityLayer = new ol.layer.Vector({ source: activitySource, zIndex: 26, style: (feature) => window.SmartTambonActivities?.markerStyle(feature.get("activity"), () => activityLayer.changed()) });
   const cropPlotSource = new ol.source.Vector();
   const cropPlotLayer = new ol.layer.Vector({ source: cropPlotSource, zIndex: 18, visible: page.querySelector('[data-layer-toggle="crop-plots"]')?.checked === true, style: new ol.style.Style({
-    stroke: new ol.style.Stroke({ color: "#d14a3f", width: 2.5 }),
-    fill: new ol.style.Fill({ color: "rgba(209,74,63,.12)" })
+    stroke: new ol.style.Stroke({ color: "#168a45", width: 2.5 }),
+    fill: new ol.style.Fill({ color: "rgba(22,138,69,.20)" })
   }) });
   const cropImpactSource = new ol.source.Vector();
   const cropImpactLayer = new ol.layer.Vector({ source: cropImpactSource, zIndex: 20, style: new ol.style.Style({
@@ -408,7 +408,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!placeDetail || !plot) return;
     const icon = placeDetail.querySelector("[data-place-detail-icon]");
     icon.textContent = "potted_plant";
-    icon.style.backgroundColor = "#d14a3f";
+    icon.style.backgroundColor = "#168a45";
     placeDetail.querySelector("[data-place-detail-category]").textContent = "พื้นที่เพาะปลูก";
     placeDetail.querySelector("[data-place-detail-name]").textContent = plot.code || "แปลงเพาะปลูก";
     const address = placeDetail.querySelector("[data-place-detail-address]");
