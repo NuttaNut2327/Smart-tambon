@@ -7,7 +7,8 @@
     <% end %>
   </div>
   <div class="camera-alert-body">
-    <h2><%= camera_alert.title %></h2>
+    <h2 id="camera-alert-title-<%= camera_alert.id %>" data-camera-alert-title><%= camera_alert.title %></h2>
+    <button type="button" class="camera-alert-more" data-camera-alert-more aria-expanded="false" aria-controls="camera-alert-title-<%= camera_alert.id %>" hidden>ดูข้อความทั้งหมด</button>
     <p>
       <span class="camera-alert-level <%= camera_alert.level %>"><%= camera_alert.level_label %></span>
       <span><%= camera_alert.camera_label %></span>

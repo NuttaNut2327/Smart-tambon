@@ -99,7 +99,10 @@ dialog.cctv-viewer header p,dialog.cctv-viewer footer{color:#b9c2bc !important}
 .camera-alert-picture a,.camera-alert-picture img{display:block;width:100%;height:100%}
 .camera-alert-picture img{object-fit:cover}
 .camera-alert-body{min-width:0;overflow-wrap:anywhere}
-.camera-alert-body h2{margin:0 0 4px;font-size:16px}
+.camera-alert-body h2{margin:0 0 4px;font-size:16px;line-height:1.5}
+.camera-alert-body h2:not(:has(+[aria-expanded=true])){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden}
+.camera-alert-more{padding:4px 0;border:0;background:none;color:#2f6fb0;font:inherit;font-size:13px;text-decoration:underline;cursor:pointer}
+.camera-alert-more[hidden]{display:none}
 .camera-alert-body p{display:flex;flex-wrap:wrap;gap:4px 10px;margin:2px 0 0;font-size:13px;color:#5f6b63}
 .camera-alert-level{font-weight:600;color:#2f6fb0}
 .camera-alert-level::before{content:"●";margin-right:4px}

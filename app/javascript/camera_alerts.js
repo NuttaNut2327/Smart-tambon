@@ -22,9 +22,17 @@ document.addEventListener("DOMContentLoaded", () => {
     if (tabCount) tabCount.textContent = count;
   };
 
-  // Replacing the list would throw away what someone is choosing or typing in it.
+  // Long titles are cut off by the stylesheet. Only those get the button that shows the rest.
+  const offerFullTitles = () => {
+    document.querySelectorAll("[data-camera-alert-title]").forEach((title) => {
+      const button = title.parentElement.querySelector("[data-camera-alert-more]");
+      if (button.getAttribute("aria-expanded") !== "true") button.hidden = title.scrollHeight <= title.clientHeight + 1;
+    });
+  };
+
+  // Replacing the list would throw away what someone is choosing, typing or reading in it.
   const listInUse = () => {
-    if (document.querySelector("dialog[open]")) return true;
+    if (document.querySelector("dialog[open], [data-camera-alert-more][aria-expanded=true]")) return true;
     const focused = document.activeElement;
     return Boolean(currentList()?.contains(focused) && focused.matches("input, select, textarea, button"));
   };
@@ -47,14 +55,26 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!response) return;
     // The server escapes every value in this markup.
     const html = await response.text();
-    if (!listInUse()) currentList().outerHTML = html;
+    if (listInUse()) return;
+    currentList().outerHTML = html;
+    offerFullTitles();
   };
 
   // On the document, because the list and its dialogs are replaced by every refresh.
   document.addEventListener("click", (event) => {
     event.target.closest("[data-camera-alert-confirm]")?.closest(".camera-alert").querySelector("dialog").showModal();
     event.target.closest("[data-camera-alert-close]")?.closest("dialog").close();
+    const more = event.target.closest("[data-camera-alert-more]");
+    if (more) {
+      const expand = more.getAttribute("aria-expanded") !== "true";
+      more.setAttribute("aria-expanded", String(expand));
+      more.textContent = expand ? "ย่อข้อความ" : "ดูข้อความทั้งหมด";
+      offerFullTitles();
+    }
   });
+  offerFullTitles();
+  document.fonts.ready.then(offerFullTitles);
+  window.addEventListener("resize", offerFullTitles);
   document.querySelector("[data-camera-alert-reopen]")?.showModal();
 
   // A failed refresh is ignored: the page stays usable and the next one tries again.
