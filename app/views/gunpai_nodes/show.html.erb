@@ -1,5 +1,5 @@
 <% node_area = current_user.access_area&.name.presence || current_user.subdistrict&.name_th || "ประเทศไทย" %>
-<div class="shell dashboard-shell gis-dashboard users-shell cctv-shell">
+<div class="shell dashboard-shell gis-dashboard users-shell cctv-shell gunpai-shell">
   <%= render "dashboard/sidebar", active_nav: :cctv_cameras, initial_area: node_area %>
   <main class="dashboard-main content">
     <header class="dashboard-header gis-topbar"><div><p class="topbar-kicker"><%= system_name %></p><span class="breadcrumb"><span id="selection-label"><%= node_area %></span><b>›</b><span>กล้องวงจรปิด</span><b>›</b><span><%= @node.name %></span></span></div><div class="header-avatar"><%= current_user.username.first.upcase %></div></header>
@@ -15,7 +15,7 @@
         </section>
       <% end %>
       <section class="users-card users-list-card">
-        <div class="users-table-wrap"><table class="users-table cctv-table"><tbody>
+        <div class="users-table-wrap"><table class="users-table cctv-table gunpai-table facts"><tbody>
           <% area = @node.subdistrict %>
           <tr><th>ติดต่อล่าสุด</th><td><%= @node.last_seen_at ? @node.last_seen_at.in_time_zone.strftime("%d/%m/%Y %H:%M") : "ยังไม่เคยติดต่อ" %></td></tr>
           <tr><th>พื้นที่</th><td><%= area ? "ต.#{area.name_th} อ.#{area.district_name_th}" : "-" %></td></tr>
@@ -45,7 +45,7 @@
       <% end %>
       <section class="users-card users-list-card">
         <div class="users-toolbar"><div><h2>ประวัติ</h2></div></div>
-        <div class="users-table-wrap"><table class="users-table cctv-table"><thead><tr><th>เวลา</th><th>รายการ</th><th>ผู้ทำ</th></tr></thead><tbody>
+        <div class="users-table-wrap"><table class="users-table cctv-table gunpai-table history"><thead><tr><th>เวลา</th><th>รายการ</th><th>ผู้ทำ</th></tr></thead><tbody>
           <% @node.histories.reverse_each do |entry| %>
             <tr><td><%= Time.zone.parse(entry["occurred_at"]).strftime("%d/%m/%Y %H:%M") %></td><td><%= entry["title"] %></td><td><%= entry["actor"] %></td></tr>
           <% end %>

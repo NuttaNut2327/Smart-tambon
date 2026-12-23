@@ -95,7 +95,7 @@ dialog.cctv-viewer header p,dialog.cctv-viewer footer{color:#b9c2bc !important}
 .camera-alert-tabs a{padding:6px 14px;border:1px solid #d5dbd6;border-radius:999px;color:inherit;text-decoration:none;font-size:14px}
 .camera-alert-tabs a[aria-current=page]{border-color:#2c3930;background:#2c3930;color:#fff}
 .camera-alert{display:grid;grid-template-columns:160px minmax(0,1fr) auto;gap:16px;align-items:center;padding:14px 16px;border-bottom:1px solid #e3e7e2}
-.camera-alert-picture{display:grid;place-items:center;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#eceef0;color:#5f656d;font-size:13px}
+.camera-alert-picture{display:grid;grid-template-rows:minmax(0,1fr);place-items:center;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#eceef0;color:#5f656d;font-size:13px}
 .camera-alert-picture a,.camera-alert-picture img{display:block;width:100%;height:100%}
 .camera-alert-picture img{object-fit:cover}
 .camera-alert-body{min-width:0;overflow-wrap:anywhere}
@@ -113,4 +113,18 @@ dialog.cctv-viewer header p,dialog.cctv-viewer footer{color:#b9c2bc !important}
 @media (max-width:760px){
   .camera-alert{grid-template-columns:96px minmax(0,1fr)}
   .camera-alert-actions{grid-column:1/-1}
+}
+
+/* Gunpai node pages and inbox. theme.css sizes every table for the user list, so these set their own columns. */
+.gunpai-shell .users-card+.users-card{margin-top:16px}
+.gunpai-shell .cctv-fieldset legend{max-width:100%;overflow-wrap:anywhere}
+.gunpai-shell [data-gunpai-token]{overflow-wrap:anywhere}
+.gunpai-shell .users-table.gunpai-table{table-layout:auto}
+.gunpai-shell .users-table.gunpai-table th:nth-child(n),.gunpai-shell .users-table.gunpai-table td:nth-child(n){width:auto;overflow:visible;text-align:left}
+.gunpai-shell .users-table.gunpai-table.facts,.gunpai-shell .users-table.gunpai-table.history{min-width:0}
+.gunpai-shell .users-table.gunpai-table.facts th:nth-child(n){width:180px}
+.gunpai-shell .users-table.gunpai-table.facts td:nth-child(n),.gunpai-shell .users-table.gunpai-table.history td:nth-child(n+2){white-space:normal;overflow-wrap:anywhere}
+@media (max-width:760px){
+  .gunpai-shell .users-title-row{align-items:flex-start}
+  .gunpai-shell .users-table.gunpai-table.facts th:nth-child(n){width:110px}
 }

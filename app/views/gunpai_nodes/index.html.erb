@@ -1,5 +1,5 @@
 <% node_area = current_user.access_area&.name.presence || current_user.subdistrict&.name_th || "ประเทศไทย" %>
-<div class="shell dashboard-shell gis-dashboard users-shell cctv-shell">
+<div class="shell dashboard-shell gis-dashboard users-shell cctv-shell gunpai-shell">
   <%= render "dashboard/sidebar", active_nav: :cctv_cameras, initial_area: node_area %>
   <main class="dashboard-main content">
     <header class="dashboard-header gis-topbar"><div><p class="topbar-kicker"><%= system_name %></p><span class="breadcrumb"><span id="selection-label"><%= node_area %></span><b>›</b><span>กล้องวงจรปิด</span><b>›</b><span>โหนด Gunpai</span></span></div><div class="header-avatar"><%= current_user.username.first.upcase %></div></header>
@@ -12,7 +12,7 @@
         <% if @nodes.empty? %>
           <div class="cctv-empty"><span class="material-symbols-outlined">router</span><b>ยังไม่มีโหนด Gunpai</b><small>เพิ่มโหนดแรกเพื่อรับ token ไปตั้งค่าในเครื่อง Gunpai</small></div>
         <% else %>
-          <div class="users-table-wrap"><table class="users-table cctv-table"><thead><tr><th>โหนด</th><th>สถานะ</th><th>ติดต่อล่าสุด</th><th>พื้นที่</th><th>จัดการ</th></tr></thead><tbody>
+          <div class="users-table-wrap"><table class="users-table cctv-table gunpai-table"><thead><tr><th>โหนด</th><th>สถานะ</th><th>ติดต่อล่าสุด</th><th>พื้นที่</th><th>จัดการ</th></tr></thead><tbody>
             <% @nodes.each do |node| %>
               <% area = @subdistricts_by_id[node.subdistrict_id] %>
               <tr>

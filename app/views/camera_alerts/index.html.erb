@@ -1,5 +1,5 @@
 <% inbox_area = current_user.access_area&.name.presence || current_user.subdistrict&.name_th || "ประเทศไทย" %>
-<div class="shell dashboard-shell gis-dashboard users-shell cctv-shell">
+<div class="shell dashboard-shell gis-dashboard users-shell cctv-shell gunpai-shell">
   <%= render "dashboard/sidebar", active_nav: :camera_alerts, initial_area: inbox_area %>
   <main class="dashboard-main content">
     <header class="dashboard-header gis-topbar"><div><p class="topbar-kicker"><%= system_name %></p><span class="breadcrumb"><span id="selection-label"><%= inbox_area %></span><b>›</b><span>แจ้งเตือนจากกล้อง</span></span></div><div class="header-avatar"><%= current_user.username.first.upcase %></div></header>
