@@ -4,12 +4,13 @@ module CameraAlerts
   class PurgeResult < Struct.new(:deleted, :failed)
     MAX_UNAVAILABLE_IN_A_ROW = 3
 
-    # The block deletes one item and returns false when there was nothing to delete.
+    # The block deletes one item and returns false when there was nothing to delete. The order is random, so that items
+    # which fail every time cannot end every run before the same later ones.
     def self.tally(items)
       result = new(0, 0)
       errors = Hash.new(0)
       unavailable_in_a_row = 0
-      items.each do |item|
+      items.to_a.shuffle.each do |item|
         result.deleted += 1 if yield(item)
         unavailable_in_a_row = 0
       rescue StandardError => error

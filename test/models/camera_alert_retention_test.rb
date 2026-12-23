@@ -265,6 +265,20 @@ class CameraAlertRetentionTest < ActiveSupport::TestCase
     assert_equal [5, 6], [purge_alerts, purge_orphans]
   end
 
+  # The failing pictures come first in the order in which the database and the listing return them.
+  test "pictures that always fail do not keep the later ones forever" do
+    failing = Array.new(3) { alert_with_picture }.map(&:image_key)
+    good = Array.new(4) { alert_with_picture }
+    repeat_purge(failing) { CameraAlert.purge_expired_images! }
+    assert_equal [nil], good.map { |alert| alert.reload.image_key }.uniq
+    assert_equal failing.sort, @stored_objects.keys.grep(/\.jpg\z/).sort
+
+    @stored_objects.clear
+    orphans = Array.new(4) { store_pair(BSON::ObjectId.new) }.flatten.sort
+    repeat_purge(orphans.first(3)) { CameraAlerts::ImageStore.purge_orphans! }
+    assert_equal orphans.first(3), @stored_objects.keys.sort
+  end
+
   test "failures that are not in a row do not stop either step" do
     6.times { alert_with_picture }
     3.times { store_pair(BSON::ObjectId.new) }
@@ -364,6 +378,14 @@ class CameraAlertRetentionTest < ActiveSupport::TestCase
   end
 
   def refuse_delete(refused, &) = stub_delete(->(key) { "InternalError" if key == refused }, &)
+
+  # A fixed seed gives the same random orders every time.
+  def repeat_purge(failing)
+    seed = srand(1)
+    stub_delete(->(key) { "InternalError" if failing.include?(key) }) { 30.times { yield } }
+  ensure
+    srand(seed)
+  end
 
   # Calls the hook once, right before the first object is deleted.
   def during_delete(hook, &)
