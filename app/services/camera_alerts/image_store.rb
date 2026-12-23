@@ -6,13 +6,16 @@ module CameraAlerts
     class InvalidImage < StandardError; end
     class Unavailable < StandardError; end
 
+    PREFIX = "camera_alerts/"
+    # The keys that store! writes, with the alert's id.
+    KEY_FORMAT = /\A#{PREFIX}[0-9a-f]{24}\/(?<alert_id>[0-9a-f]{24})(\.jpg|_thumb\.webp)\z/
     STORAGE_ERRORS = [Aws::S3::Errors::ServiceError, Seahorse::Client::NetworkingError].freeze
 
     def self.store!(alert_id:, node_id:, data:)
       raise InvalidImage, "ภาพต้องเป็นไฟล์ JPEG" unless Marcel::MimeType.for(StringIO.new(data)) == "image/jpeg"
 
       thumbnail = ImageLibrary.convert(data)[:thumbnail]
-      base = "camera_alerts/#{node_id}/#{alert_id}"
+      base = "#{PREFIX}#{node_id}/#{alert_id}"
       keys = { image_key: "#{base}.jpg", thumbnail_key: "#{base}_thumb.webp" }
       begin
         put!(keys[:image_key], data, "image/jpeg")
@@ -44,6 +47,32 @@ module CameraAlerts
       end
     end
 
+    # Deletes old pictures whose alert was never saved and returns how many objects that were. The whole search comes
+    # first, so nothing is deleted when the listing or a lookup fails.
+    def self.purge_orphans!(now = Time.current)
+      orphaned_keys(now - CameraAlert::IMAGE_RETENTION).count do |key|
+        delete(key)
+        true
+      rescue Unavailable # Already logged. The next run tries again.
+        false
+      end
+    end
+
+    # Looks up the alerts of one listing page, up to 1000 objects, at a time.
+    def self.orphaned_keys(cutoff)
+      guard do
+        client.list_objects_v2(bucket:, prefix: PREFIX).flat_map do |page|
+          old = page.contents.select { |object| object.last_modified < cutoff }
+          ids_by_key = old.to_h { |object| [object.key, KEY_FORMAT.match(object.key)&.[](:alert_id)] }.compact
+          next [] if ids_by_key.empty?
+
+          ids = ids_by_key.values.uniq.map { |id| BSON::ObjectId.from_string(id) }
+          existing = CameraAlert.where(:_id.in => ids).pluck(:_id).to_set(&:to_s)
+          ids_by_key.reject { |_key, id| existing.include?(id) }.keys
+        end
+      end
+    end
+
     def self.put!(key, body, content_type)
       guard { client.put_object(bucket:, key:, body:, content_type:) }
     end
@@ -69,6 +98,6 @@ module CameraAlerts
       ENV.fetch("MINIO_BUCKET", "smart-tambon-incidents")
     end
 
-    private_class_method :put!, :guard, :client, :bucket
+    private_class_method :orphaned_keys, :put!, :guard, :client, :bucket
   end
 end

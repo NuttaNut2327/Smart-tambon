@@ -168,6 +168,7 @@ services:
       sh -c 'while true; do
         bin/rails dataset_import_drafts:cleanup || echo "Dataset import draft cleanup failed; retrying in 15 minutes";
         bin/rails activities:finish_expired || echo "Activity auto-finish failed; retrying in 15 minutes";
+        bin/rails camera_alerts:purge_images || echo "Camera alert picture purge failed; retrying in 15 minutes";
         bin/rails environmental_snapshots:sync || echo "Environmental sync failed; retrying in 15 minutes";
         sleep 900;
       done'
@@ -177,10 +178,15 @@ services:
       DATABASE_URL: postgis://smart_city:smart_city@db:5432/smart_city_development
       MONGODB_URI: mongodb://mongo:27017/smart_city_development
       RAILS_ENV: development
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin123}
+      MINIO_BUCKET: ${MINIO_BUCKET:-smart-tambon-incidents}
     volumes: [.:/rails, bundle_data:/usr/local/bundle]
     depends_on:
       db: { condition: service_healthy }
       mongo: { condition: service_healthy }
+      minio: { condition: service_healthy }
   fire_hotspot_sync:
     image: smart-tambon-web:latest
     command: >

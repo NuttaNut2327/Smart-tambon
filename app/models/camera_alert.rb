@@ -12,6 +12,9 @@ class CameraAlert
   LATE_AFTER = 5.minutes
   # Someone else may finish a confirmation that has been running for this long.
   CLAIM_TIMEOUT = 2.minutes
+  # Pictures that no confirmed alert uses are deleted after this time.
+  IMAGE_RETENTION = 30.days
+  IMAGE_EXPIRES = %w[pending dismissed].freeze
 
   field :node_id, type: BSON::ObjectId
   field :organization_key, type: String
@@ -27,7 +30,7 @@ class CameraAlert
   field :status, type: String, default: "pending"
   field :image_key, type: String
   field :thumbnail_key, type: String
-  field :image_purged_at, type: Time
+  field :image_purged_at, type: Time # Set before the picture is deleted. The keys go once it is gone.
   field :claimed_at, type: Time
   field :claimed_by, type: String
   field :incident_id, type: BSON::ObjectId # Fixed by the first attempt to confirm. Only the status says whether it succeeded.
@@ -41,6 +44,7 @@ class CameraAlert
 
   index({ node_id: 1, event_id: 1 }, { unique: true })
   index({ organization_key: 1, status: 1, occurred_at: -1, _id: -1 })
+  index({ received_at: 1 }, { partial_filter_expression: { image_key: { "$type" => "string" } } })
 
   validates :node_id, :organization_key, :event_id, :occurred_at, :received_at, presence: true
   validates :status, inclusion: { in: STATUSES }
@@ -70,6 +74,21 @@ class CameraAlert
     alerts.each { |alert| alert.sources = { node: nodes[alert.node_id], camera: cameras[[alert.node_id, alert.camera_ref]] } }
   end
 
+  # Deletes the pictures of alerts that nobody confirmed in time and returns how many alerts lost theirs. An alert whose
+  # delete fails keeps its keys, so the next run tries again.
+  def self.purge_expired_images!(now = Time.current)
+    failures = []
+    expired = where(:status.in => IMAGE_EXPIRES, :received_at.lte => now - IMAGE_RETENTION, image_key: { "$type" => "string" })
+    purged = expired.count do |alert|
+      alert.purge_image!
+    rescue StandardError => error
+      failures << error.class.name
+      false
+    end
+    Rails.logger.error("Camera alert pictures not deleted: #{failures.tally}") if failures.any?
+    purged
+  end
+
   attr_writer :sources
 
   def node = @sources ? @sources[:node] : GunpaiNode.where(_id: node_id).first
@@ -95,6 +114,19 @@ class CameraAlert
     return false unless cctv_camera
 
     status == "pending" || (status == "confirming" && claimed_at.present? && claimed_at <= CLAIM_TIMEOUT.ago)
+  end
+
+  # First marks the picture as gone, in one write that requires that the alert is still unconfirmed. A confirm that claimed
+  # the alert earlier makes that write fail and keeps the picture. A later one sees the mark and never uses the picture.
+  # The mark stays when the delete fails, because a delete whose reply was lost may still be applied at any time.
+  def purge_image!
+    marked = self.class.where(_id: id, :status.in => IMAGE_EXPIRES)
+                 .find_one_and_update({ "$set" => { image_purged_at: Time.current } })
+    return false unless marked
+
+    CameraAlerts::ImageStore.delete(marked.image_key, marked.thumbnail_key)
+    self.class.where(_id: id).find_one_and_update({ "$set" => { image_key: nil, thumbnail_key: nil } })
+    true
   end
 
   # True for a pending alert when an attempt to confirm it seemed to fail but its incident was created after all.

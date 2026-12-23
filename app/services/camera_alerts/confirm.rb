@@ -44,7 +44,7 @@ module CameraAlerts
       earlier ||= find_incident(claimed.incident_id)
       incident = earlier || create(draft)
       notify(incident)
-      photo_failed = !attach_photo(incident)
+      photo_failed = !attach_photo(incident, claimed)
       finished = finish(incident)
       withdraw_if_dismissed(incident) unless finished
       Result.new(incident:, already_confirmed: !finished || earlier.present?, photo_failed:)
@@ -136,11 +136,12 @@ module CameraAlerts
       incident.notify_channels if update_claimed({ "$set" => { incident_notified_at: Time.current } }, { incident_notified_at: nil })
     end
 
-    # False when there is a picture that could not be attached.
-    def attach_photo(incident)
-      return true unless @alert.image? && incident.camera_photo_id.nil? && claimed?
+    # False when there is a picture that could not be attached. Only the alert as it was claimed tells whether the picture
+    # may be used, because the purge of old pictures can have marked it since the alert was loaded.
+    def attach_photo(incident, claimed)
+      return true unless claimed.image? && incident.camera_photo_id.nil? && claimed?
 
-      image = ImageLibrary.import_data!(data: ImageStore.read(@alert.image_key), filename: "camera-alert-#{@alert.id}.jpg",
+      image = ImageLibrary.import_data!(data: ImageStore.read(claimed.image_key), filename: "camera-alert-#{@alert.id}.jpg",
                                         original_content_type: "image/jpeg", source: "incident", uploaded_by: @user.username,
                                         owner_user_id: incident.owner_user_id, subdistrict_id: incident.subdistrict_id)
       append_photo(incident, image) if claimed? # The import takes long enough to be overtaken.
