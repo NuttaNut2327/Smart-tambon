@@ -83,7 +83,9 @@ class GunpaiNodesController < ApplicationController
 
   def load_form_options
     users = User.where.not(role: :system_admin)
-    users = users.where(organization_key: current_user.organization_key) unless system_admin?
+    # An existing node keeps its organization, even for a system admin.
+    organization_key = @node.new_record? ? (current_user.organization_key unless system_admin?) : @node.organization_key
+    users = users.where(organization_key:) if organization_key
     @responsible_users = users.includes(:access_area).order(:username).to_a
     ids = system_admin? ? @responsible_users.flat_map(&:accessible_subdistrict_ids).uniq : current_user.accessible_subdistrict_ids
     @subdistricts = Subdistrict.where(id: ids).alphabetical.to_a

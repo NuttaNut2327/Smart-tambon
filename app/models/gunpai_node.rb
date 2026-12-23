@@ -27,7 +27,7 @@ class GunpaiNode
   attr_accessor :acting_user
 
   before_validation :normalize_name
-  before_validation :copy_organization_key
+  before_validation :fix_organization_key
 
   validates :name, :organization_key, :subdistrict_id, :responsible_user_id, presence: true
   validates :duty_from, :duty_to, format: { with: CLOCK_FORMAT, message: "ต้องเป็นเวลา 24 ชั่วโมง เช่น 18:00" }
@@ -108,9 +108,13 @@ class GunpaiNode
     self.name = name.to_s.strip.presence
   end
 
-  def copy_organization_key
+  # Copied from the responsible user on creation and never changed afterwards, so a node and its alerts
+  # cannot move to another organization when that account does.
+  def fix_organization_key
+    return self.organization_key = organization_key_was unless new_record?
+
     user = User.find_by(id: responsible_user_id)
-    self.organization_key = user.organization_key if user && !user.system_admin?
+    self.organization_key = (user.organization_key if user && !user.system_admin?)
   end
 
   def eligible_responsible_user?(user)

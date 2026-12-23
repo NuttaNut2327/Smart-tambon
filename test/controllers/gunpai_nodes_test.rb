@@ -128,6 +128,23 @@ class GunpaiNodesTest < ActionDispatch::IntegrationTest
     assert_equal @system_admin.username, @node.histories.last["actor"]
   end
 
+  test "system admin cannot move a node to another organization" do
+    sign_in @system_admin
+    get edit_gunpai_node_path(@node)
+    assert_select "option[value='#{@admin.id}']"
+    assert_select "select[name='gunpai_node[responsible_user_id]'] option[value='#{@outsider.id}']", count: 0
+
+    before = @node.reload.attributes
+    patch gunpai_node_path(@node), params: { gunpai_node: { name: "ย้าย", responsible_user_id: @outsider.id, organization_key: @outsider.organization_key } }
+    assert_response :unprocessable_entity
+    assert_select ".form-errors p", text: /ผู้รับผิดชอบ/
+    assert_equal before, @node.reload.attributes
+
+    patch gunpai_node_path(@node), params: { gunpai_node: { name: "ชื่อเดิมองค์กรเดิม", organization_key: @outsider.organization_key } }
+    assert_redirected_to gunpai_node_path(@node)
+    assert_equal @staff.organization_key, @node.reload.organization_key
+  end
+
   test "camera page links managers to the nodes" do
     sign_in @admin
     get cctv_cameras_path

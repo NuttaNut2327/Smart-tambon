@@ -39,8 +39,29 @@ class GunpaiNodeTest < ActiveSupport::TestCase
   test "responsible user must cover the node subdistrict" do
     @node.subdistrict_id = @other_subdistrict.id
     assert_not @node.valid?
-    @node.responsible_user_id = @outsider.id
-    assert @node.valid?
+    assert GunpaiNode.new(name: "อีกองค์กร", subdistrict_id: @other_subdistrict.id, responsible_user_id: @outsider.id).valid?
+  end
+
+  test "organization stays fixed when the responsible user moves away" do
+    organization_key = @node.organization_key
+    @staff.update!(organization_key: @outsider.organization_key)
+    @node.name = "ชื่อใหม่"
+    assert_not @node.save
+    assert @node.errors.include?(:responsible_user_id)
+    assert_nil @node.responsible_user
+    @node.reload
+    assert_equal organization_key, @node.organization_key
+    assert_nil @node.responsible_user
+
+    @node.responsible_user_id = @admin.id
+    assert @node.save
+    assert_equal [organization_key, @admin], [@node.reload.organization_key, @node.responsible_user]
+  end
+
+  test "organization cannot be moved together with the responsible user" do
+    organization_key = @node.organization_key
+    assert_not @node.update(organization_key: @outsider.organization_key, responsible_user_id: @outsider.id)
+    assert_equal [organization_key, @staff.id], [@node.reload.organization_key, @node.responsible_user_id]
   end
 
   test "acting user limits both the area and the organization" do
