@@ -23,9 +23,15 @@ class CctvCamera
   field :description, type: String
   field :latitude, type: Float
   field :longitude, type: Float
+  # The Gunpai camera this one shows. The id is the edge's own, which survives a camera rename.
+  field :gunpai_node_id, type: BSON::ObjectId
+  field :gunpai_camera_id, type: String
 
   index({ user_id: 1, updated_at: -1 })
   index({ subdistrict_id: 1 })
+  # Partial, so cameras without a mapping never conflict with each other.
+  index({ gunpai_node_id: 1, gunpai_camera_id: 1 },
+        { unique: true, partial_filter_expression: { gunpai_camera_id: { "$type" => "string" } } })
 
   # Set by the controller so location can be checked against the editor's area.
   attr_accessor :acting_user
@@ -34,13 +40,16 @@ class CctvCamera
   before_validation :assign_stream_type
   before_validation :assign_subdistrict
 
-  validates :user_id, :name, :stream_url, :latitude, :longitude, presence: true
+  validates :user_id, :name, :latitude, :longitude, presence: true
+  validates :stream_url, presence: true, unless: :linked_without_stream?
   validates :latitude, numericality: { greater_than_or_equal_to: -90, less_than_or_equal_to: 90, message: "ต้องอยู่ระหว่าง -90 ถึง 90" }, allow_nil: true
   validates :longitude, numericality: { greater_than_or_equal_to: -180, less_than_or_equal_to: 180, message: "ต้องอยู่ระหว่าง -180 ถึง 180" }, allow_nil: true
-  validates :stream_type, inclusion: { in: STREAM_TYPES.keys, message: "ไม่สามารถระบุประเภทสตรีมจาก URL ได้ กรุณาเลือกประเภทสตรีม" }
+  validates :stream_type, inclusion: { in: STREAM_TYPES.keys, message: "ไม่สามารถระบุประเภทสตรีมจาก URL ได้ กรุณาเลือกประเภทสตรีม" },
+                          unless: :linked_without_stream?
   validates :status, inclusion: { in: STATUSES.keys }
   validate :stream_url_must_be_browser_playable
   validate :location_must_be_inside_acting_user_area
+  validate :location_must_be_inside_gunpai_node_subdistrict
 
   scope :visible_to, lambda { |user|
     user.system_admin? ? all : any_of(
@@ -48,6 +57,12 @@ class CctvCamera
       { :subdistrict_id.in => user.accessible_subdistrict_ids }
     )
   }
+
+  def self.for_gunpai(node_id, camera_ref)
+    return if node_id.blank? || !camera_ref.is_a?(String) || camera_ref.blank?
+
+    where(gunpai_node_id: node_id, gunpai_camera_id: camera_ref).first
+  end
 
   def self.detect_stream_type(url)
     path = URI.parse(url.to_s).path.to_s.downcase
@@ -68,6 +83,8 @@ class CctvCamera
     user.subdistrict_admin? && subdistrict_id.present? && user.accessible_subdistrict_ids.include?(subdistrict_id)
   end
 
+  def gunpai_linked? = gunpai_node_id.present? && gunpai_camera_id.present?
+
   def stream_type_label = STREAM_TYPES.fetch(stream_type, stream_type)
   def status_label = STATUSES.fetch(status, status)
   def subdistrict = subdistrict_id && Subdistrict.find_by(id: subdistrict_id)
@@ -84,12 +101,17 @@ class CctvCamera
 
   private
 
+  # A Gunpai camera sends alerts and may have no live picture for the browser.
+  def linked_without_stream? = gunpai_linked? && stream_url.blank?
+
   def normalize_fields
-    %i[name code stream_url location_name description].each { |name| self[name] = self[name].to_s.strip.presence }
+    %i[name code stream_url location_name description gunpai_camera_id].each { |name| self[name] = self[name].to_s.strip.presence }
     self.stream_type = stream_type.to_s.strip.presence
   end
 
   def assign_stream_type
+    return self.stream_type = nil if linked_without_stream?
+
     self.stream_type ||= self.class.detect_stream_type(stream_url)
   end
 
@@ -121,5 +143,13 @@ class CctvCamera
     return if subdistrict_id.present? && acting_user.accessible_subdistrict_ids.include?(subdistrict_id)
 
     errors.add(:base, "ตำแหน่งกล้องอยู่นอกพื้นที่ที่คุณดูแล")
+  end
+
+  # Only checked when the mapping or the area changes, so editing the node later never blocks its cameras.
+  def location_must_be_inside_gunpai_node_subdistrict
+    return unless gunpai_linked? && (gunpai_node_id_changed? || gunpai_camera_id_changed? || subdistrict_id_changed?)
+
+    node = GunpaiNode.where(_id: gunpai_node_id).first
+    errors.add(:base, "กล้องอยู่นอกตำบลของโหนด Gunpai") if node && node.subdistrict_id != subdistrict_id
   end
 end

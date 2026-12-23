@@ -18,7 +18,7 @@
           </fieldset>
           <fieldset class="cctv-fieldset">
             <legend>สตรีมวิดีโอ</legend>
-            <label>URL สตรีม<%= form.url_field :stream_url, required: true, placeholder: "https://example.com/live/cam1/index.m3u8", data: { cctv_stream_url: true } %><small>รองรับ HLS (.m3u8), MJPEG, MP4/WebM หรือหน้า Embed — สำหรับกล้อง RTSP ให้แปลงเป็น HLS ผ่าน gateway (เช่น MediaMTX) ก่อน</small></label>
+            <label>URL สตรีม<%= form.url_field :stream_url, required: !camera.gunpai_linked?, placeholder: "https://example.com/live/cam1/index.m3u8", data: { cctv_stream_url: true } %><small>รองรับ HLS (.m3u8), MJPEG, MP4/WebM หรือหน้า Embed — สำหรับกล้อง RTSP ให้แปลงเป็น HLS ผ่าน gateway (เช่น MediaMTX) ก่อน</small></label>
             <label>ประเภทสตรีม<%= form.select :stream_type, CctvCamera::STREAM_TYPES.map { |value, label| [label, value] }, { include_blank: "ตรวจจับอัตโนมัติจาก URL" }, data: { cctv_stream_type: true } %></label>
             <div class="cctv-preview">
               <div class="cctv-preview-stage" data-cctv-preview><span class="material-symbols-outlined">videocam</span><small>กด "ทดสอบสตรีม" เพื่อดูภาพตัวอย่าง</small></div>

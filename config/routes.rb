@@ -118,6 +118,7 @@ Rails.application.routes.draw do
       post :revoke
     end
   end
+  patch "gunpai_nodes/:id/cameras/:camera_id", to: "gunpai_nodes#map_camera", as: :map_gunpai_node_camera
   resources :activities do
     patch :acknowledge, on: :member
   end
@@ -272,6 +273,7 @@ Rails.application.routes.draw do
     resources :location_readings, only: :create
     namespace :gunpai do
       resources :alerts, only: :create
+      resource :heartbeat, only: :update
     end
     get "sensors", to: "sensors#index"
     get "sensors/:sensor_type/:sensor_id/readings", to: "sensors#readings", as: :sensor_readings

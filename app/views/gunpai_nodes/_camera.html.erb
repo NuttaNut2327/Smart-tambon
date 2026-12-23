@@ -1,0 +1,32 @@
+<%# One camera of a node. locals: reported (heartbeat entry), camera (mapped CctvCamera or nil) %>
+<% map_path = map_gunpai_node_camera_path(@node, reported["camera_id"]) %>
+<% title = reported["title"] || reported["camera_name"] || reported["camera_id"] %>
+<fieldset class="cctv-fieldset" data-gunpai-camera="<%= reported["camera_id"] %>">
+  <legend><%= title %></legend>
+  <small><%= [reported["station_code"], reported["camera_name"]].compact.join(" · ") %></small>
+  <% if camera %>
+    <div><span class="cctv-status">จับคู่แล้ว</span> <%= camera.name %></div>
+    <% if camera.editable_by?(current_user) %>
+      <div class="cctv-actions">
+        <%= link_to "แก้ไขกล้อง", edit_cctv_camera_path(camera), class: "button-link" %>
+        <%= button_to "ยกเลิกการจับคู่", map_path, method: :patch, params: { mode: "unlink" }, class: "button-link danger", form: { onsubmit: "return confirm('ยกเลิกการจับคู่กล้องนี้?')" } %>
+      </div>
+    <% end %>
+  <% else %>
+    <div><span class="cctv-status maintenance">ยังไม่จับคู่</span></div>
+    <% if @selectable_cameras.any? %>
+      <%= form_with url: map_path, method: :patch, class: "cctv-fieldset" do %>
+        <%= hidden_field_tag :mode, "existing", id: nil %>
+        <label>กล้อง CCTV ที่มีอยู่<%= select_tag :cctv_camera_id, options_for_select(@selectable_cameras.map { |choice| [[choice.name, choice.code].compact.join(" · "), choice.id.to_s] }), include_blank: "เลือกกล้อง", required: true, id: nil %></label>
+        <%= submit_tag "จับคู่", name: nil, class: "button-link" %>
+      <% end %>
+    <% end %>
+    <%= form_with url: map_path, method: :patch, class: "cctv-fieldset" do %>
+      <%= hidden_field_tag :mode, "new", id: nil %>
+      <label>ชื่อกล้องใหม่<%= text_field_tag :name, title, required: true, id: nil %></label>
+      <label>ละติจูด<%= number_field_tag :latitude, reported["latitude"], step: "any", min: -90, max: 90, required: true, id: nil %></label>
+      <label>ลองจิจูด<%= number_field_tag :longitude, reported["longitude"], step: "any", min: -180, max: 180, required: true, id: nil %></label>
+      <%= submit_tag "สร้างกล้องใหม่และจับคู่", name: nil, class: "button-link primary" %>
+    <% end %>
+  <% end %>
+</fieldset>

@@ -100,6 +100,9 @@ class GunpaiNode
     user.subdistrict_admin? && user.organization_key.present? && user.organization_key == organization_key
   end
 
+  # The camera as the edge last described it, or nil when it is not in the latest heartbeat.
+  def reported_camera(camera_id) = reported_cameras.find { |camera| camera["camera_id"] == camera_id }
+
   def subdistrict = subdistrict_id && Subdistrict.find_by(id: subdistrict_id)
 
   private

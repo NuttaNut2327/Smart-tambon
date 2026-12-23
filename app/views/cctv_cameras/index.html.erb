@@ -17,7 +17,7 @@
               <% area = @subdistricts_by_id[camera.subdistrict_id] %>
               <tr>
                 <td><b><%= camera.name %></b><% if camera.code.present? %><small><%= camera.code %></small><% end %><% if camera.location_name.present? %><small><%= camera.location_name %></small><% end %></td>
-                <td><span class="cctv-type"><%= camera.stream_type_label %></span><button type="button" class="cctv-watch" data-cctv-camera="<%= camera.as_map_json.to_json %>" <%= "disabled" if camera.status == "inactive" %>><span class="material-symbols-outlined">live_tv</span>ดูสด</button></td>
+                <td><% if camera.stream_url.present? %><span class="cctv-type"><%= camera.stream_type_label %></span><button type="button" class="cctv-watch" data-cctv-camera="<%= camera.as_map_json.to_json %>" <%= "disabled" if camera.status == "inactive" %>><span class="material-symbols-outlined">live_tv</span>ดูสด</button><% else %><small>ยังไม่มีภาพสด</small><% end %></td>
                 <td><span class="cctv-status <%= camera.status %>"><%= camera.status_label %></span></td>
                 <td><%= area ? "ต.#{area.name_th} อ.#{area.district_name_th}" : "ไม่อยู่ในขอบเขตตำบล" %></td>
                 <td class="cctv-actions">

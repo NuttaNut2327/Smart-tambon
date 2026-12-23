@@ -52,6 +52,13 @@ class CameraAlert
 
   def node = GunpaiNode.where(_id: node_id).first
 
+  # Looked up on every read, so mapping a camera also applies to the alerts it sent before.
+  def cctv_camera = CctvCamera.for_gunpai(node_id, camera_ref)
+
+  def camera_label
+    cctv_camera&.name || (node&.reported_camera(camera_ref)&.fetch("title", nil) if camera_ref) || camera_name
+  end
+
   # False when the edge clock runs ahead, because the difference is then negative.
   def late? = received_at - occurred_at > LATE_AFTER
 end

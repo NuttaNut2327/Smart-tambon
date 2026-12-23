@@ -37,6 +37,12 @@
     let cleanup = () => {};
     let stop = () => { cleanup(); container.innerHTML = ""; };
     const url = camera.stream_url;
+    // A Gunpai camera may send alerts without a live stream; there is nothing to retry.
+    if (!String(url ?? "").trim()) {
+      container.append(status);
+      setStatus('<span class="material-symbols-outlined">videocam_off</span><b>ยังไม่มีภาพสด</b>');
+      return () => stop();
+    }
     if (!isHttpUrl(url)) {
       container.append(status);
       showError("URL สตรีมไม่ถูกต้อง");

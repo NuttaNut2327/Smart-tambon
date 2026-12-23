@@ -23,6 +23,16 @@
           <tr><th>ช่วงเวลาเวร</th><td><%= @node.duty_from == @node.duty_to ? "ตลอดวัน" : "#{@node.duty_from}–#{@node.duty_to} น." %></td></tr>
         </tbody></table></div>
       </section>
+      <section class="users-card">
+        <h2>กล้องของโหนด</h2>
+        <p>จับคู่กับกล้อง CCTV เพื่อให้แจ้งเตือนมีชื่อและตำแหน่ง รายการนี้มาจากเครื่อง Gunpai</p>
+        <% if @cameras.empty? %><p>ยังไม่มีกล้อง รายการจะแสดงเมื่อเครื่อง Gunpai ติดต่อเข้ามา</p><% end %>
+        <div class="cctv-form-grid">
+          <% @cameras.each do |reported, camera| %>
+            <%= render "camera", reported:, camera: %>
+          <% end %>
+        </div>
+      </section>
       <% unless @node.revoked? %>
         <section class="users-card">
           <h2>จัดการ token</h2>
