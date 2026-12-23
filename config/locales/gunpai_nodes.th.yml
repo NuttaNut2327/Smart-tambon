@@ -1,0 +1,12 @@
+th:
+  mongoid:
+    models:
+      gunpai_node: โหนด Gunpai
+    attributes:
+      gunpai_node:
+        name: ชื่อโหนด
+        organization_key: องค์กร
+        subdistrict_id: ตำบล
+        responsible_user_id: ผู้รับผิดชอบ
+        duty_from: เวลาเริ่มเวร
+        duty_to: เวลาสิ้นสุดเวร

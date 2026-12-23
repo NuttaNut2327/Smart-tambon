@@ -112,6 +112,12 @@ Rails.application.routes.draw do
   get "imported_datasets/:id/export(.:format)", to: "imported_datasets#export", constraints: { format: /xlsx|pdf/ }, as: :export_imported_dataset
   resources :place_imports, only: :create
   resources :cctv_cameras, except: :show
+  resources :gunpai_nodes, except: :destroy do
+    member do
+      post :rotate_token
+      post :revoke
+    end
+  end
   resources :activities do
     patch :acknowledge, on: :member
   end

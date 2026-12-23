@@ -4,7 +4,7 @@
   <main class="dashboard-main content">
     <header class="dashboard-header gis-topbar"><div><p class="topbar-kicker"><%= system_name %></p><span class="breadcrumb"><span id="selection-label"><%= cctv_area %></span><b>›</b><span>กล้องวงจรปิด</span></span></div><div class="header-avatar"><%= current_user.username.first.upcase %></div></header>
     <div class="dashboard-content users-page users-workspace">
-      <section class="city-heading users-title-row"><div><p class="page-kicker">อุปกรณ์เฝ้าระวัง</p><h1>กล้องวงจรปิด (CCTV)</h1><p>ลงทะเบียนกล้องและ URL สตรีม เพื่อแสดงภาพสดบนแผนที่</p></div><%= link_to new_cctv_camera_path, class: "button-link primary" do %><span class="material-symbols-outlined">add</span>เพิ่มกล้อง<% end %></section>
+      <section class="city-heading users-title-row"><div><p class="page-kicker">อุปกรณ์เฝ้าระวัง</p><h1>กล้องวงจรปิด (CCTV)</h1><p>ลงทะเบียนกล้องและ URL สตรีม เพื่อแสดงภาพสดบนแผนที่</p></div><div class="cctv-actions"><% if user_manager? %><%= link_to gunpai_nodes_path, class: "button-link" do %><span class="material-symbols-outlined">router</span>โหนด Gunpai<% end %><% end %><%= link_to new_cctv_camera_path, class: "button-link primary" do %><span class="material-symbols-outlined">add</span>เพิ่มกล้อง<% end %></div></section>
       <% if notice.present? %><p class="cctv-flash notice"><%= notice %></p><% end %>
       <% if alert.present? %><p class="cctv-flash alert"><%= alert %></p><% end %>
       <section class="users-card users-list-card">

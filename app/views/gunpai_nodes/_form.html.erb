@@ -1,0 +1,27 @@
+<% node_area = current_user.access_area&.name.presence || current_user.subdistrict&.name_th || "ประเทศไทย" %>
+<div class="shell dashboard-shell gis-dashboard users-shell cctv-shell">
+  <%= render "dashboard/sidebar", active_nav: :cctv_cameras, initial_area: node_area %>
+  <main class="dashboard-main content">
+    <header class="dashboard-header gis-topbar"><div><p class="topbar-kicker"><%= system_name %></p><span class="breadcrumb"><span id="selection-label"><%= node_area %></span><b>›</b><span>กล้องวงจรปิด</span><b>›</b><span><%= title %></span></span></div><div class="header-avatar"><%= current_user.username.first.upcase %></div></header>
+    <div class="dashboard-content users-page users-workspace">
+      <section class="city-heading users-title-row"><div><p class="page-kicker">อุปกรณ์เฝ้าระวัง</p><h1><%= title %></h1><p>ผู้รับผิดชอบเป็นเจ้าของเหตุการณ์ที่เปิดจากแจ้งเตือนของโหนดนี้</p></div></section>
+      <section class="users-card cctv-form-card"><%= form_with model: node, url: node.new_record? ? gunpai_nodes_path : gunpai_node_path(node) do |form| %>
+        <% if node.errors.any? %><div class="form-errors"><% node.errors.full_messages.each do |message| %><p><%= message %></p><% end %></div><% end %>
+        <div class="cctv-form-grid">
+          <fieldset class="cctv-fieldset">
+            <legend>ข้อมูลโหนด</legend>
+            <label>ชื่อโหนด<%= form.text_field :name, required: true, placeholder: "เช่น เครื่อง Gunpai อบต.ป่ากลาง" %></label>
+            <label>ตำบล<%= form.select :subdistrict_id, @subdistricts.map { |area| ["ต.#{area.name_th} อ.#{area.district_name_th}", area.id] }, { include_blank: "เลือกตำบล" }, required: true %></label>
+            <label>ผู้รับผิดชอบ<%= form.select :responsible_user_id, @responsible_users.map { |user| ["#{user.username} (#{user.role_label})", user.id] }, { include_blank: "เลือกผู้รับผิดชอบ" }, required: true %><small>ต้องเป็นบัญชีที่ดูแลตำบลของโหนด</small></label>
+          </fieldset>
+          <fieldset class="cctv-fieldset">
+            <legend>ช่วงเวลาเวร</legend>
+            <label>เวลาเริ่มเวร<%= form.text_field :duty_from, type: "time", required: true %></label>
+            <label>เวลาสิ้นสุดเวร<%= form.text_field :duty_to, type: "time", required: true %><small>เวลาไทย ข้ามเที่ยงคืนได้ ถ้าใส่เวลาเท่ากันหมายถึงตลอดวัน</small></label>
+          </fieldset>
+        </div>
+        <div class="form-actions"><%= form.submit "บันทึก", class: "button-link primary" %><%= link_to "ยกเลิก", node.new_record? ? gunpai_nodes_path : gunpai_node_path(node), class: "button-link" %></div>
+      <% end %></section>
+    </div>
+  </main>
+</div>

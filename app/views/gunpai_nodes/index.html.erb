@@ -1,0 +1,31 @@
+<% node_area = current_user.access_area&.name.presence || current_user.subdistrict&.name_th || "ประเทศไทย" %>
+<div class="shell dashboard-shell gis-dashboard users-shell cctv-shell">
+  <%= render "dashboard/sidebar", active_nav: :cctv_cameras, initial_area: node_area %>
+  <main class="dashboard-main content">
+    <header class="dashboard-header gis-topbar"><div><p class="topbar-kicker"><%= system_name %></p><span class="breadcrumb"><span id="selection-label"><%= node_area %></span><b>›</b><span>กล้องวงจรปิด</span><b>›</b><span>โหนด Gunpai</span></span></div><div class="header-avatar"><%= current_user.username.first.upcase %></div></header>
+    <div class="dashboard-content users-page users-workspace">
+      <section class="city-heading users-title-row"><div><p class="page-kicker">อุปกรณ์เฝ้าระวัง</p><h1>โหนด Gunpai</h1><p>ลงทะเบียนเครื่อง Gunpai ที่ส่งแจ้งเตือนจากกล้องเข้าระบบ</p></div><div class="cctv-actions"><%= link_to "กลับไปหน้ากล้อง", cctv_cameras_path, class: "button-link" %><%= link_to new_gunpai_node_path, class: "button-link primary" do %><span class="material-symbols-outlined">add</span>เพิ่มโหนด<% end %></div></section>
+      <% if notice.present? %><p class="cctv-flash notice"><%= notice %></p><% end %>
+      <% if alert.present? %><p class="cctv-flash alert"><%= alert %></p><% end %>
+      <section class="users-card users-list-card">
+        <div class="users-toolbar"><div><h2>โหนดในองค์กร</h2><p>โหนดที่ไม่ติดต่อเข้ามาเกิน 5 นาทีจะแสดงเป็นออฟไลน์</p></div><span><%= @nodes.size %> โหนด</span></div>
+        <% if @nodes.empty? %>
+          <div class="cctv-empty"><span class="material-symbols-outlined">router</span><b>ยังไม่มีโหนด Gunpai</b><small>เพิ่มโหนดแรกเพื่อรับ token ไปตั้งค่าในเครื่อง Gunpai</small></div>
+        <% else %>
+          <div class="users-table-wrap"><table class="users-table cctv-table"><thead><tr><th>โหนด</th><th>สถานะ</th><th>ติดต่อล่าสุด</th><th>พื้นที่</th><th>จัดการ</th></tr></thead><tbody>
+            <% @nodes.each do |node| %>
+              <% area = @subdistricts_by_id[node.subdistrict_id] %>
+              <tr>
+                <td><b><%= link_to node.name, gunpai_node_path(node) %></b></td>
+                <td><span class="cctv-status <%= "inactive" unless node.status == "online" %>"><%= node.status_label %></span></td>
+                <td><%= node.last_seen_at ? node.last_seen_at.in_time_zone.strftime("%d/%m/%Y %H:%M") : "ยังไม่เคยติดต่อ" %></td>
+                <td><%= area ? "ต.#{area.name_th} อ.#{area.district_name_th}" : "-" %></td>
+                <td class="cctv-actions"><%= link_to "รายละเอียด", gunpai_node_path(node), class: "button-link" %><%= link_to "แก้ไข", edit_gunpai_node_path(node), class: "button-link" %></td>
+              </tr>
+            <% end %>
+          </tbody></table></div>
+        <% end %>
+      </section>
+    </div>
+  </main>
+</div>
