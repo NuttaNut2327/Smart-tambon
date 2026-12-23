@@ -23,7 +23,7 @@
   </div>
   <div class="camera-alert-actions">
     <% if camera_alert.confirmable? %><button type="button" class="button-link primary" data-camera-alert-confirm>ยืนยัน</button><% end %>
-    <% if camera_alert.status == "pending" %>
+    <% if camera_alert.decidable? %>
       <%= form_with url: dismiss_camera_alert_path(camera_alert), method: :post do |form| %>
         <%= form.select :reason, CameraAlert::DISMISS_REASONS.invert, { prompt: "เลือกเหตุผล" }, id: nil, required: true, "aria-label": "เหตุผลที่ปัดตก" %>
         <%= form.submit "ปัดตก", class: "button-link", name: nil %>

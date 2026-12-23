@@ -303,6 +303,24 @@ class CameraAlertsTest < ActionDispatch::IntegrationTest
     assert_select "form[action*='/confirm']", count: 1
   end
 
+  test "an abandoned confirmation can be dismissed, also without a mapped camera, a running one cannot" do
+    alert = create_alert(camera_ref: "unmapped", status: "confirming", claimed_at: 1.minute.ago)
+    sign_in @staff
+    get camera_alerts_path
+    assert_select ".camera-alert form", count: 0
+    assert_select ".camera-alert-actions", text: "กำลังเปิดเหตุการณ์"
+    post dismiss_camera_alert_path(alert), params: { reason: "duplicate" }
+    assert_equal "confirming", alert.reload.status
+
+    alert.set(claimed_at: 3.minutes.ago)
+    get camera_alerts_path
+    assert_select "form[action='#{dismiss_camera_alert_path(alert)}']", count: 1
+    assert_select "form[action*='/confirm']", count: 0
+    assert_not_includes response.body, "กำลังเปิดเหตุการณ์"
+    post dismiss_camera_alert_path(alert), params: { reason: "duplicate" }
+    assert_equal ["ปัดตกแจ้งเตือนแล้ว", "dismissed"], [flash[:notice], alert.reload.status]
+  end
+
   test "only the node's organization gets the picture of a confirmed alert" do
     alert = mapped_alert(**stored_picture(data: real_jpeg))
     sign_in @staff
@@ -424,6 +442,15 @@ class CameraAlertsTest < ActionDispatch::IntegrationTest
     post dismiss_camera_alert_path(alert), params: { reason: "duplicate" }
     assert_redirected_to general_incidents_path(incident_id: incident.id)
     assert_equal "รายการนี้เปิดเป็นเหตุการณ์แล้ว", flash[:notice]
+    assert_equal ["confirmed", 1], [alert.reload.status, Incident.count]
+  end
+
+  test "dismissing an abandoned confirmation whose incident exists finishes it instead" do
+    incident = Incident.create!(title: "เปิดไว้", owner_user_id: @staff.id, subdistrict_id: @subdistrict.id)
+    alert = create_alert(status: "confirming", claimed_at: 3.minutes.ago, incident_id: incident.id)
+    sign_in @admin
+    post dismiss_camera_alert_path(alert), params: { reason: "duplicate" }
+    assert_redirected_to general_incidents_path(incident_id: incident.id)
     assert_equal ["confirmed", 1], [alert.reload.status, Incident.count]
   end
 

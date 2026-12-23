@@ -49,7 +49,7 @@ class CameraAlertsController < ApplicationController
 
     if @alert.dismiss!(user: current_user, reason: params[:reason])
       redirect_to camera_alerts_path, notice: "ปัดตกแจ้งเตือนแล้ว"
-    elsif @alert.status == "pending" && @alert.incident_open?
+    elsif @alert.decidable? && @alert.incident_open?
       open_incident({}) # Only finishes the alert, because the incident exists.
     else
       redirect_to camera_alerts_path, alert: "รายการนี้ถูกตรวจแล้ว"

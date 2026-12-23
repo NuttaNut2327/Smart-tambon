@@ -226,6 +226,76 @@ class CameraAlertsConfirmTest < ActiveSupport::TestCase
     assert_enqueued_jobs 1, only: NotificationDispatchJob
   end
 
+  # Dismissing a claim that a dead or very slow process left behind
+
+  test "an abandoned claim without an incident can be dismissed, also when its camera is unmapped" do
+    on_insert { raise ProcessDied }
+    assert_raises(ProcessDied) { confirm(user: @staff) }
+    abandon_claim
+    @camera.destroy
+    assert @alert.reload.dismiss!(user: @admin, reason: "duplicate")
+    assert_equal ["dismissed", "duplicate", @admin.username, 0],
+                 [@alert.reload.status, @alert.dismiss_reason, @alert.decided_by, Incident.count]
+    stop_intercepting
+    assert_raises(CameraAlerts::Confirm::NotPending) { confirm(user: @staff) }
+  end
+
+  test "a claim that is still fresh cannot be dismissed" do
+    @alert.set(status: "confirming", claimed_at: CameraAlert::CLAIM_TIMEOUT.ago + 5.seconds)
+    before = @alert.reload.attributes
+    assert_not @alert.dismiss!(user: @admin, reason: "duplicate")
+    assert_equal before, @alert.reload.attributes
+  end
+
+  test "a dismissal loses against a confirm that took over the abandoned claim" do
+    @alert.set(incident_id: BSON::ObjectId.new) # Kept by the new claim, so only the time of the claim differs.
+    abandon_claim
+    stale = CameraAlert.find(@alert.id)
+    on_insert do |insert|
+      assert_not stale.dismiss!(user: @admin, reason: "duplicate")
+      insert.call
+    end
+    assert_not confirm(user: @staff).already_confirmed
+    assert_not stale.dismiss!(user: @admin, reason: "duplicate")
+    assert_equal ["confirmed", @staff.username, nil, 1],
+                 [@alert.reload.status, @alert.decided_by, @alert.dismiss_reason, Incident.count]
+  end
+
+  test "an abandoned claim whose incident exists cannot be dismissed" do
+    on_insert { |insert| insert.call; raise ProcessDied }
+    assert_raises(ProcessDied) { confirm(user: @staff) }
+    abandon_claim
+    assert_not @alert.reload.dismiss!(user: @admin, reason: "duplicate")
+    assert_equal "confirming", @alert.reload.status
+  end
+
+  # The process was only slow. Its incident disappears again and nobody hears of it.
+  { "inserts its incident afterwards" => ->(dismiss, insert) { dismiss.call; insert.call },
+    "fails afterwards" => ->(dismiss, _insert) { dismiss.call; raise Mongo::Error::SocketError, "gone" },
+    "loses the reply of its insert" => ->(dismiss, insert) { dismiss.call; insert.call; raise Mongo::Error::SocketError, "lost" } }
+    .each do |ending, sequence|
+    test "an alert stays dismissed when the slow confirm #{ending}" do
+      dismiss = lambda do
+        abandon_claim
+        assert CameraAlert.find(@alert.id).dismiss!(user: @admin, reason: "duplicate")
+      end
+      on_insert { |insert| sequence.call(dismiss, insert) }
+      assert_raises(CameraAlerts::Confirm::NotPending, Mongo::Error::SocketError) { confirm(user: @staff) }
+      @alert.reload
+      assert_equal ["dismissed", @admin.username, 1], [@alert.status, @alert.decided_by, @alert.histories.size]
+      assert_equal 0, Incident.visible_to(@staff).count
+      assert_no_enqueued_jobs only: NotificationDispatchJob
+    end
+  end
+
+  test "a dismissal fails when the slow confirm announces its incident at the same moment" do
+    @alert.set(status: "confirming", claimed_at: 3.minutes.ago, incident_id: BSON::ObjectId.new)
+    stale = CameraAlert.find(@alert.id)
+    @alert.set(incident_notified_at: Time.current)
+    assert_not stale.dismiss!(user: @admin, reason: "duplicate")
+    assert_equal "confirming", @alert.reload.status
+  end
+
   # The first claimant is so slow that a second one takes over, at different points of the insert.
   { "before inserting" => ->(overtake, insert) { overtake.call; insert.call },
     "after inserting" => ->(overtake, insert) { insert.call; overtake.call },
