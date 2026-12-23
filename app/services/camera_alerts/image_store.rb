@@ -10,8 +10,9 @@ module CameraAlerts
     # The keys that store! writes, with the ids of the node and the alert.
     KEY_FORMAT = /\A#{PREFIX}(?<node_id>[0-9a-f]{24})\/(?<alert_id>[0-9a-f]{24})(\.jpg|_thumb\.webp)\z/
     # An edge gives up after 10 seconds, so a store that hangs must be noticed well before: storing a picture takes at most
-    # STORE_TIMEOUT plus one failed delete. Nothing is retried here, because the edge and the purge come back themselves.
+    # STORE_TIMEOUT, and removing it after a failure at most CLEANUP_TIMEOUT more. Nothing is retried here, because the edge and the purge come back themselves.
     STORE_TIMEOUT = 5
+    CLEANUP_TIMEOUT = 3
     TIMEOUTS = { http_open_timeout: 1, http_read_timeout: 2, retry_limit: 0 }.freeze
     STORAGE_ERRORS = [Aws::S3::Errors::ServiceError, Seahorse::Client::NetworkingError, Timeout::Error].freeze
 
@@ -50,7 +51,7 @@ module CameraAlerts
     # Best effort cleanup after a failure, so the original error is the one reported. It stops at the first failed delete,
     # because the store may be hanging. The purge of orphans deletes what is left behind.
     def self.discard(*keys)
-      delete(*keys)
+      guard { Timeout.timeout(CLEANUP_TIMEOUT) { delete(*keys) } }
     rescue Unavailable => error
       Rails.logger.warn("Camera alert picture left behind: #{error.class}")
     end

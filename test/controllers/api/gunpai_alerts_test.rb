@@ -188,6 +188,16 @@ class Api::GunpaiAlertsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a slow cleanup is cut off and the original error is still reported" do
+    image_client.stub_responses(:delete_object, ->(_context) { sleep 2; {} })
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    CameraAlert.stub(:create!, ->(*) { raise Mongo::Error::SocketError, "insert failed" }) do
+      error = assert_raises(Mongo::Error::SocketError) { CameraAlerts::Ingest.call(node: @node, payload:) }
+      assert_match(/insert failed/, error.message)
+    end
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 3.7
+  end
+
   test "a picture that is left behind is logged without its key" do
     image_client.stub_responses(:put_object, "InternalError")
     image_client.stub_responses(:delete_object, "InternalError")
