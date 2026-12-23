@@ -5,7 +5,14 @@ class CameraAlertsController < ApplicationController
   TABS = { "pending" => "รอตรวจ", "confirmed" => "ยืนยันแล้ว", "dismissed" => "ปัดตก" }.freeze
   IMAGE_TYPES = { ".jpg" => "image/jpeg", ".webp" => "image/webp" }.freeze
 
-  before_action :set_alert, only: %i[image dismiss]
+  CONFIRM_REFUSALS = {
+    CameraAlerts::Confirm::Unmapped => "ยังไม่จับคู่กล้อง กรุณาจับคู่ก่อนเปิดเหตุการณ์",
+    CameraAlerts::Confirm::NoResponsibleUser => "โหนดนี้ยังไม่มีผู้รับผิดชอบที่ใช้งานได้ กรุณาติดต่อผู้ดูแล",
+    CameraAlerts::Confirm::InProgress => "มีผู้กำลังเปิดเหตุการณ์นี้ กรุณาลองใหม่",
+    CameraAlerts::Confirm::NotPending => "รายการนี้ถูกตรวจแล้ว"
+  }.freeze
+
+  before_action :set_alert, only: %i[image dismiss confirm]
 
   def index
     load_alerts
@@ -45,7 +52,34 @@ class CameraAlertsController < ApplicationController
     end
   end
 
+  def confirm
+    result = CameraAlerts::Confirm.call(alert: @alert, user: current_user, attributes: confirm_params)
+    path = incident_path_for(result.incident)
+    if result.photo_failed
+      redirect_to path, alert: "เปิดเหตุการณ์แล้ว แต่แนบภาพไม่สำเร็จ"
+    else
+      redirect_to path, notice: result.already_confirmed ? "รายการนี้เปิดเป็นเหตุการณ์แล้ว" : "เปิดเหตุการณ์แล้ว"
+    end
+  rescue Mongoid::Errors::Validations => error
+    @refused_incident = error.document
+    load_alerts
+    render :index, status: :unprocessable_entity
+  rescue *CONFIRM_REFUSALS.keys => error
+    redirect_to camera_alerts_path, alert: CONFIRM_REFUSALS.fetch(error.class)
+  end
+
   private
+
+  def confirm_params
+    params.require(:incident).permit(*CameraAlerts::Confirm::ATTRIBUTES)
+  end
+
+  # The inbox when the incident has been deleted since.
+  def incident_path_for(incident)
+    return camera_alerts_path unless incident && Incident.visible_to(current_user).where(_id: incident.id).exists?
+
+    incident.category == "disaster" ? disasters_path(incident_id: incident.id) : general_incidents_path(incident_id: incident.id)
+  end
 
   def set_alert
     @alert = CameraAlert.visible_to(current_user).where(_id: params[:id].to_s).first

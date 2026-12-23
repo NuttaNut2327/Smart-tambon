@@ -100,8 +100,12 @@ class Incident
   before_validation :assign_reference_code, on: :create
   before_validation :clear_occurred_at_unless_backdated
   before_validation :normalize_disaster_incident_type
+  # Set by a caller that calls notify_channels itself, because it must also announce an incident whose creation was
+  # interrupted (CameraAlerts::Confirm).
+  attr_accessor :skip_creation_notification
+
   # Group-chat notifications (LINE/Telegram/Signal/webhook); bulk-imported incidents are not announced.
-  after_create :notify_channels, unless: -> { self[:imported_dataset_id].present? }
+  after_create :notify_channels, unless: -> { skip_creation_notification || self[:imported_dataset_id].present? }
 
   scope :visible_to, lambda { |user|
     visible = where(deleted_at: nil)
@@ -170,13 +174,13 @@ class Incident
     { "disaster" => "แจ้งเตือนภัยพิบัติ", "activity" => "กิจกรรมในพื้นที่" }.fetch(category, "เหตุการณ์ทั่วไป")
   end
 
-  private
-
   def notify_channels
     NotificationDispatchJob.perform_later(id.to_s, Notifications::Dispatcher.tag_for(self))
   rescue StandardError => error
     Rails.logger.error("Could not queue incident notification: #{error.class}: #{error.message}")
   end
+
+  private
 
   def activity_must_end_after_start
     return if starts_at.blank? || ends_at.blank? || ends_at > starts_at

@@ -10,6 +10,8 @@ class CameraAlert
   LEVEL_LABELS = { "info" => "ข้อมูล", "warning" => "เตือน", "critical" => "วิกฤต" }.freeze
   DISMISS_REASONS = { "false_detection" => "ตรวจผิด", "not_incident" => "ไม่ใช่เหตุ", "duplicate" => "ซ้ำ" }.freeze
   LATE_AFTER = 5.minutes
+  # Someone else may finish a confirmation that has been running for this long.
+  CLAIM_TIMEOUT = 2.minutes
 
   field :node_id, type: BSON::ObjectId
   field :organization_key, type: String
@@ -29,6 +31,7 @@ class CameraAlert
   field :claimed_at, type: Time
   field :claimed_by, type: String
   field :incident_id, type: BSON::ObjectId
+  field :incident_notified_at, type: Time # When the notification about the new incident was queued.
   field :dismiss_reason, type: String
   field :decided_by, type: String
   field :decided_by_user_id, type: Integer
@@ -86,6 +89,13 @@ class CameraAlert
   def title = message.presence || rule_name.presence || "แจ้งเตือนจากกล้อง"
   def level_label = LEVEL_LABELS.fetch(level)
   def dismiss_reason_label = DISMISS_REASONS[dismiss_reason]
+
+  # A confirmation that stopped halfway can be opened again and is then finished.
+  def confirmable?
+    return false unless cctv_camera
+
+    status == "pending" || (status == "confirming" && claimed_at.present? && claimed_at <= CLAIM_TIMEOUT.ago)
+  end
 
   # One conditional write, so only the first decision on an alert counts. False when it was already decided.
   def dismiss!(user:, reason:)

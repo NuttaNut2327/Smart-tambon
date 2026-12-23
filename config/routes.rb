@@ -123,6 +123,7 @@ Rails.application.routes.draw do
     member do
       get "image(/:variant)", action: :image, as: :image, constraints: { variant: /thumb/ }
       post :dismiss
+      post :confirm
     end
   end
   patch "gunpai_nodes/:id/cameras/:camera_id", to: "gunpai_nodes#map_camera", as: :map_gunpai_node_camera

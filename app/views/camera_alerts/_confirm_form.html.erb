@@ -1,0 +1,14 @@
+<%# The form that opens an incident. locals: camera_alert, incident (unsaved, holds the values and errors). Many of these are on one page, so fields have no id. %>
+<%= form_with model: incident, scope: :incident, url: confirm_camera_alert_path(camera_alert), method: :post do |form| %>
+  <header><div><small><%= camera_alert.camera_label %></small><h2>เปิดเหตุการณ์จากแจ้งเตือน</h2></div><button type="button" data-camera-alert-close aria-label="ปิด">×</button></header>
+  <div class="incident-form-grid">
+    <% if incident.errors.any? %><div class="wide form-errors" role="alert"><% incident.errors.full_messages.each do |message| %><p><%= message %></p><% end %></div><% end %>
+    <label class="wide">ชื่อเหตุการณ์<%= form.text_field :title, id: nil, required: true %></label>
+    <label>เวลาที่เกิดเหตุ<%= form.datetime_local_field :occurred_at, id: nil, value: incident.occurred_at&.in_time_zone("Asia/Bangkok")&.strftime("%Y-%m-%dT%H:%M:%S"), step: 1, required: true %></label>
+    <label>ระดับความเร่งด่วน<%= form.select :severity, Notifications::Dispatcher::SEVERITIES.slice("critical", "very_urgent", "urgent", "non_urgent", "general").invert, {}, id: nil %></label>
+    <label class="wide">ชื่อสถานที่<%= form.text_field :location_name, id: nil %></label>
+    <label>ละติจูด<%= form.number_field :latitude, id: nil, step: :any, min: -90, max: 90, required: true %></label>
+    <label>ลองจิจูด<%= form.number_field :longitude, id: nil, step: :any, min: -180, max: 180, required: true %></label>
+  </div>
+  <footer><button type="button" class="incident-secondary-action" data-camera-alert-close>ยกเลิก</button><%= form.submit "เปิดเหตุการณ์", class: "incident-primary-action incident-confirm-action", name: nil %></footer>
+<% end %>

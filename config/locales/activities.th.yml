@@ -12,3 +12,5 @@ th:
         latitude: ละติจูด
         longitude: ลองจิจูด
         description: รายละเอียด
+        severity: ระดับความเร่งด่วน
+        occurred_at: เวลาที่เกิดเหตุ

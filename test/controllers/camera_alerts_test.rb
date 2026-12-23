@@ -5,6 +5,7 @@ require_relative "../support/object_store_stub"
 class CameraAlertsTest < ActionDispatch::IntegrationTest
   include GunpaiFixtures
   include ObjectStoreStub
+  include ActiveJob::TestHelper
 
   HOSTILE = "<script>alert(1)</script>"
 
@@ -274,22 +275,156 @@ class CameraAlertsTest < ActionDispatch::IntegrationTest
     assert_equal one, many
   end
 
+  test "the confirm form is filled in from the alert and its camera" do
+    alert = mapped_alert(message: "พบคนในเขตโรงสูบน้ำ", level: "critical", occurred_at: Time.iso8601("2026-12-23T22:14:05+07:00"))
+    create_alert(message: nil, rule_name: "พื้นที่หวงห้าม", camera_ref: REF, occurred_at: 1.year.ago)
+    create_alert(camera_ref: "unmapped", occurred_at: 2.years.ago)
+    sign_in @staff
+    get camera_alerts_path
+    assert_select "form[action*='/confirm']", count: 2
+    assert_select "form[action='#{confirm_camera_alert_path(alert)}']" do
+      assert_select "input[name='incident[title]'][value='พบคนในเขตโรงสูบน้ำ']"
+      assert_select "input[name='incident[occurred_at]'][value='2026-12-23T22:14:05']"
+      assert_select "select[name='incident[severity]'] option[selected][value=critical]"
+      assert_select "input[name='incident[location_name]'][value='กล้องหน้าโรงสูบ']"
+      assert_select "input[name='incident[latitude]'][value='14.05']"
+      assert_select "input[name='incident[longitude]'][value='100.05']"
+    end
+    assert_select "input[name='incident[title]'][value='พื้นที่หวงห้าม']"
+  end
+
+  test "an abandoned confirmation can be opened again, a running one cannot" do
+    mapped_alert(status: "confirming", claimed_at: 1.minute.ago)
+    sign_in @staff
+    get camera_alerts_path
+    assert_select "form[action*='/confirm']", count: 0
+    CameraAlert.first.set(claimed_at: 3.minutes.ago)
+    get camera_alerts_path
+    assert_select "form[action*='/confirm']", count: 1
+  end
+
+  test "confirming opens an incident with the values of the form" do
+    alert = mapped_alert(**stored_picture(data: real_jpeg))
+    sign_in @staff
+    assert_no_enqueued_jobs(only: NotificationDispatchJob) { get camera_alerts_path }
+    assert_enqueued_jobs(1, only: NotificationDispatchJob) do
+      confirm alert, title: "คนบุกรุก", occurred_at: "2026-12-23T22:10:00", severity: "general", latitude: "14.06", longitude: "100.06",
+                     location_name: "หลังโรงสูบ", owner_user_id: @outsider.id, status: "completed"
+    end
+    incident = Incident.first
+    assert_redirected_to general_incidents_path(incident_id: incident.id)
+    assert_equal "เปิดเหตุการณ์แล้ว", flash[:notice]
+    assert_equal ["คนบุกรุก", "general", 14.06, 100.06, "หลังโรงสูบ", "pending", @staff.id],
+                 [incident.title, incident.severity, incident.latitude, incident.longitude, incident.location_name, incident.status, incident.owner_user_id]
+    assert_equal Time.iso8601("2026-12-23T22:10:00+07:00"), incident.occurred_at
+    assert_equal 1, incident.photos.size
+    follow_redirect!
+    assert_response :success
+    assert_includes response.body, "คนบุกรุก"
+  end
+
+  test "a refused form shows the errors, keeps what was typed and leaves the alert pending" do
+    alert = mapped_alert
+    before = alert.reload.attributes
+    sign_in @staff
+    { { title: " " } => "ชื่อ", { severity: "bogus" } => "ระดับความเร่งด่วน", { occurred_at: "bogus" } => "เวลาที่เกิดเหตุ",
+      { latitude: "91" } => "ละติจูด", { latitude: "x" } => "ละติจูด", { longitude: "" } => "ลองจิจูด",
+      { longitude: "1e999" } => "ลองจิจูด" }.each do |values, field|
+      confirm(alert, location_name: "พิมพ์ไว้", **values)
+      assert_response :unprocessable_entity, values.inspect
+      assert_select "dialog[data-camera-alert-reopen]", count: 1 do
+        assert_select ".form-errors", text: /#{field}/
+        assert_select "input[name='incident[location_name]'][value='พิมพ์ไว้']"
+      end
+      assert_equal [before, 0], [alert.reload.attributes, Incident.count]
+    end
+  end
+
+  test "the second person is taken to the incident that was opened" do
+    alert = mapped_alert
+    [[@staff, "เปิดเหตุการณ์แล้ว"], [@admin, "รายการนี้เปิดเป็นเหตุการณ์แล้ว"]].each do |user, notice|
+      sign_in user
+      confirm alert
+      assert_redirected_to general_incidents_path(incident_id: Incident.first.id)
+      assert_equal notice, flash[:notice]
+      sign_out user
+    end
+    assert_equal 1, Incident.count
+
+    # A deleted incident cannot be shown any more.
+    Incident.first.set(deleted_at: Time.current)
+    sign_in @admin
+    confirm alert
+    assert_redirected_to camera_alerts_path
+  end
+
+  test "a confirmation that cannot go ahead says why" do
+    sign_in @staff
+    running = mapped_alert(status: "confirming", claimed_at: 1.minute.ago)
+    confirm running
+    assert_refused "มีผู้กำลังเปิดเหตุการณ์นี้ กรุณาลองใหม่"
+    confirm create_alert(status: "dismissed", dismiss_reason: "duplicate")
+    assert_refused "รายการนี้ถูกตรวจแล้ว"
+    confirm create_alert(camera_ref: "unmapped")
+    assert_refused "ยังไม่จับคู่กล้อง กรุณาจับคู่ก่อนเปิดเหตุการณ์"
+    @node.set(responsible_user_id: @outsider.id)
+    confirm create_alert(camera_ref: REF)
+    assert_refused "โหนดนี้ยังไม่มีผู้รับผิดชอบที่ใช้งานได้ กรุณาติดต่อผู้ดูแล"
+    assert_equal 0, Incident.count
+  end
+
+  test "a photo that cannot be attached is reported" do
+    alert = mapped_alert(image_key: "camera_alerts/lost.jpg", thumbnail_key: "camera_alerts/lost_thumb.webp")
+    sign_in @staff
+    confirm alert
+    assert_redirected_to general_incidents_path(incident_id: Incident.first.id)
+    assert_equal "เปิดเหตุการณ์แล้ว แต่แนบภาพไม่สำเร็จ", flash[:alert]
+    assert_equal "confirmed", alert.reload.status
+  end
+
+  test "an outsider cannot confirm" do
+    alert = mapped_alert
+    confirm alert
+    assert_redirected_to new_user_session_path
+    sign_in @outsider
+    confirm alert
+    assert_response :not_found
+    assert_equal ["pending", 0], [alert.reload.status, Incident.count]
+  end
+
+  test "the confirm form escapes text" do
+    alert = mapped_alert(message: HOSTILE)
+    CctvCamera.first.set(name: HOSTILE)
+    sign_in @staff
+    get camera_alerts_path
+    assert_select "form[action*='/confirm']", count: 1
+    assert_not_includes response.body, HOSTILE
+    confirm alert, title: HOSTILE, severity: "bogus"
+    assert_response :unprocessable_entity
+    assert_not_includes response.body, HOSTILE
+  end
+
   private
 
   REF = "676800000000000000000001"
 
-  def messages = css_select(".camera-alert h2").map { |heading| heading.text.strip }
-
-  def create_alert(node: @node, **attributes)
-    CameraAlert.create!({ node_id: node.id, organization_key: node.organization_key, event_id: SecureRandom.hex(8), camera_name: "cam1",
-                          message: "พบคน", level: "warning", occurred_at: 1.minute.ago, received_at: Time.current }.merge(attributes))
+  def mapped_alert(**attributes)
+    CctvCamera.for_gunpai(@node.id, REF) || create_cctv_camera(name: "กล้องหน้าโรงสูบ", gunpai_node_id: @node.id, gunpai_camera_id: REF)
+    create_alert(camera_ref: REF, **attributes)
   end
 
-  def stored_picture
-    base = "camera_alerts/#{@node.id}/#{SecureRandom.hex(4)}"
-    @stored_objects.merge!("#{base}.jpg" => "original", "#{base}_thumb.webp" => "small")
-    { image_key: "#{base}.jpg", thumbnail_key: "#{base}_thumb.webp" }
+  def confirm(alert, **values)
+    post confirm_camera_alert_path(alert), params: { incident: {
+      title: "พบคน", occurred_at: "2026-12-23T22:14:05", severity: "urgent", latitude: "14.05", longitude: "100.05", location_name: "กล้อง"
+    }.merge(values) }
   end
+
+  def assert_refused(message)
+    assert_redirected_to camera_alerts_path
+    assert_equal message, flash[:alert]
+  end
+
+  def messages = css_select(".camera-alert-body h2").map { |heading| heading.text.strip }
 
   # Counts both databases: MongoDB commands and SQL statements.
   def count_queries

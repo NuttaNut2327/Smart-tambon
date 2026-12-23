@@ -20,7 +20,7 @@ module GunpaiFixtures
   end
 
   def destroy_gunpai_world
-    CameraAlert.delete_all
+    [CameraAlert, Incident, LibraryImage].each(&:delete_all)
     CctvCamera.delete_all
     GunpaiNode.delete_all
     User.where("username LIKE ?", "gunpai\\_%").destroy_all
@@ -36,6 +36,23 @@ module GunpaiFixtures
   def create_cctv_camera(**attributes)
     CctvCamera.create!(user_id: @staff.id, name: "กล้องเดิม", stream_url: "https://example.com/cam.m3u8",
                        latitude: 14.05, longitude: 100.05, **attributes)
+  end
+
+  def create_alert(node: @node, **attributes)
+    CameraAlert.create!({ node_id: node.id, organization_key: node.organization_key, event_id: SecureRandom.hex(8), camera_name: "cam1",
+                          message: "พบคน", level: "warning", occurred_at: 1.minute.ago, received_at: Time.current }.merge(attributes))
+  end
+
+  # Needs ObjectStoreStub. Returns the attributes of an alert whose picture is stored.
+  def stored_picture(data: "original")
+    base = "camera_alerts/#{@node.id}/#{SecureRandom.hex(4)}"
+    @stored_objects.merge!("#{base}.jpg" => data, "#{base}_thumb.webp" => "small")
+    { image_key: "#{base}.jpg", thumbnail_key: "#{base}_thumb.webp" }
+  end
+
+  def real_jpeg
+    require "vips"
+    Vips::Image.black(64, 36, bands: 3).add([40, 120, 80]).cast(:uchar).jpegsave_buffer
   end
 
   private

@@ -106,8 +106,10 @@ dialog.cctv-viewer header p,dialog.cctv-viewer footer{color:#b9c2bc !important}
 .camera-alert-level.warning{color:#8a5d0e}
 .camera-alert-level.critical{color:#b42318}
 .camera-alert-late{padding:0 8px;border-radius:999px;background:#fbf1de;color:#8a5d0e}
+.camera-alert-actions{display:grid;gap:8px;justify-items:start}
 .camera-alert-actions form{display:flex;gap:8px;margin:0}
 .camera-alert-actions select{min-width:150px}
+.camera-alert .incident-dialog footer input{width:auto}
 @media (max-width:760px){
   .camera-alert{grid-template-columns:96px minmax(0,1fr)}
   .camera-alert-actions{grid-column:1/-1}

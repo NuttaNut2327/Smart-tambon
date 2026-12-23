@@ -1,0 +1,168 @@
+module CameraAlerts
+  # Opens the one incident of a confirmed alert. The alert is claimed first, together with the id its incident will get,
+  # so whoever continues an abandoned claim finds the incident instead of creating another. Every later write to the
+  # alert requires this claim, so someone who was too slow and got overtaken changes nothing.
+  class Confirm
+    class Unmapped < StandardError; end
+    class NoResponsibleUser < StandardError; end
+    class InProgress < StandardError; end
+    class NotPending < StandardError; end
+
+    # already_confirmed: the incident was opened by someone else, so the submitted values were not used.
+    Result = Struct.new(:incident, :already_confirmed, :photo_failed, keyword_init: true)
+
+    SEVERITY_BY_LEVEL = { "info" => "general", "warning" => "urgent", "critical" => "critical" }.freeze
+    SOURCE_NAME = "กล้อง AI (Gunpai)"
+    ATTRIBUTES = %i[title occurred_at severity latitude longitude location_name].freeze
+    COORDINATE_LIMITS = { latitude: 90, longitude: 180 }.freeze
+
+    def self.call(...) = new(...).call
+
+    # An unsaved incident with the values the form starts with.
+    def self.suggestion(alert)
+      camera = alert.cctv_camera
+      Incident.new(title: alert.title, occurred_at: alert.occurred_at, severity: SEVERITY_BY_LEVEL[alert.level],
+                   location_name: camera&.name, latitude: camera&.latitude, longitude: camera&.longitude)
+    end
+
+    def initialize(alert:, user:, attributes:)
+      @alert = alert
+      @user = user
+      @attributes = attributes.to_h.symbolize_keys.slice(*ATTRIBUTES)
+    end
+
+    def call
+      return already_confirmed(@alert) if @alert.status == "confirmed"
+      raise NotPending if @alert.status == "dismissed"
+
+      # An abandoned claim may have got as far as the incident, and then only the rest is left to do.
+      earlier = find_incident(@alert.incident_id)
+      draft = earlier ? nil : build_incident
+      claimed = claim(draft)
+      return unclaimable unless claimed
+
+      earlier ||= find_incident(claimed.incident_id)
+      incident = earlier || create(draft)
+      notify(incident)
+      photo_failed = !attach_photo(incident)
+      Result.new(incident:, already_confirmed: !finish(incident) || earlier.present?, photo_failed:)
+    end
+
+    private
+
+    def find_incident(id) = id && Incident.where(_id: id).first
+
+    # Checked before claiming, so a refusal never touches the alert.
+    def build_incident
+      camera = @alert.cctv_camera || raise(Unmapped)
+      node = @alert.node
+      owner = node&.responsible_user || raise(NoResponsibleUser)
+      incident = Incident.new(@attributes)
+      incident.assign_attributes(
+        category: "general", status: "pending", backdated: true, report_source_name: SOURCE_NAME,
+        user_id: @user.id, owner_user_id: owner.id, access_area_id: owner.access_area&.id, subdistrict_id: node.subdistrict_id,
+        histories: [history("ยืนยันแจ้งเตือนจากกล้อง", "description" => "เปิดเหตุการณ์จากแจ้งเตือนของ#{camera.name}", "resources" => [])],
+        skip_creation_notification: true
+      )
+      validate!(incident)
+      incident
+    end
+
+    def validate!(incident)
+      incident.valid?
+      COORDINATE_LIMITS.each do |name, limit|
+        next if incident[name]&.between?(-limit, limit)
+
+        incident.errors.add(name, "ต้องอยู่ระหว่าง -#{limit} ถึง #{limit}")
+      end
+      raise Mongoid::Errors::Validations, incident if incident.errors.any?
+    end
+
+    # One conditional write. A pending alert has no incident_id and gets the draft's; an abandoned claim keeps its own.
+    def claim(draft)
+      @claimed_at = Time.current
+      claimed = CameraAlert.where(_id: @alert.id).any_of(
+        { status: "pending" }, { status: "confirming", :claimed_at.lte => @claimed_at - CameraAlert::CLAIM_TIMEOUT }
+      ).find_one_and_update(
+        [{ "$set" => { status: "confirming", claimed_at: @claimed_at.utc, claimed_by: @user.username, updated_at: @claimed_at.utc,
+                       incident_id: { "$ifNull" => ["$incident_id", draft&.id] } } }],
+        return_document: :after
+      )
+      draft._id = claimed.incident_id if claimed && draft
+      claimed
+    end
+
+    def unclaimable
+      current = CameraAlert.where(_id: @alert.id).first
+      return already_confirmed(current) if current&.status == "confirmed"
+
+      raise current.nil? || current.status == "dismissed" ? NotPending : InProgress
+    end
+
+    def already_confirmed(alert)
+      Result.new(incident: find_incident(alert.incident_id), already_confirmed: true, photo_failed: false)
+    end
+
+    # A failed insert may still have been applied when only its reply was lost, and a duplicate id means that another
+    # claimant was faster. So the database decides whether the incident exists.
+    def create(draft)
+      draft.save!
+      draft
+    rescue StandardError => error
+      stored_after(error, draft.id) || release_and_raise(error)
+    end
+
+    # When it stays unknown whether the incident exists, the claim is left for a later confirm to finish.
+    def stored_after(error, id)
+      find_incident(id)
+    rescue StandardError
+      raise error
+    end
+
+    def release_and_raise(error)
+      begin
+        update_claimed({ "$set" => { status: "pending", updated_at: Time.current },
+                         "$unset" => { claimed_at: "", claimed_by: "", incident_id: "" } })
+      rescue Mongo::Error => release_error
+        Rails.logger.error("Camera alert #{@alert.id} stays claimed: #{release_error.class}")
+      end
+      raise error
+    end
+
+    # Marked before queueing, so that nobody who continues this claim announces the incident again.
+    def notify(incident)
+      incident.notify_channels if update_claimed({ "$set" => { incident_notified_at: Time.current } }, { incident_notified_at: nil })
+    end
+
+    # False when there is a picture that could not be attached. A photo on the incident is the one of an earlier claimant.
+    def attach_photo(incident)
+      return true unless @alert.image? && incident.photos.blank? && claimed?
+
+      image = ImageLibrary.import_data!(data: ImageStore.read(@alert.image_key), filename: "camera-alert-#{@alert.id}.jpg",
+                                        original_content_type: "image/jpeg", source: "incident", uploaded_by: @user.username,
+                                        owner_user_id: incident.owner_user_id, subdistrict_id: incident.subdistrict_id)
+      IncidentPhotoUploadService.attach!(incident:, uploads: [], picked: [image])
+      true
+    rescue StandardError => error
+      Rails.logger.error("Camera alert photo could not be attached: #{error.class}")
+      false
+    end
+
+    def finish(incident)
+      now = Time.current
+      update_claimed({ "$set" => { status: "confirmed", decided_by: @user.username, decided_by_user_id: @user.id,
+                                   decided_at: now, updated_at: now },
+                       "$push" => { histories: history("ยืนยันเป็นเหตุการณ์ #{incident.reference_code}") } })
+    end
+
+    def own_claim = CameraAlert.where(_id: @alert.id, status: "confirming", claimed_at: @claimed_at)
+    def claimed? = own_claim.exists?
+
+    # Nil when someone else has taken over the claim.
+    def update_claimed(update, conditions = {}) = own_claim.where(conditions).find_one_and_update(update)
+
+    def history(title, **details)
+      { "title" => title, "occurred_at" => Time.current.utc.iso8601, "actor" => @user.username }.merge(details.stringify_keys)
+    end
+  end
+end

@@ -15,6 +15,12 @@
       <% if notice.present? %><p class="cctv-flash notice" role="status"><%= notice %></p><% end %>
       <% if alert.present? %><p class="cctv-flash alert" role="alert"><%= alert %></p><% end %>
       <%= render "camera_alerts/list" %>
+      <% if @refused_incident %>
+        <%# Outside the list, because the alert may be on another page of it. %>
+        <dialog class="incident-dialog small" aria-label="เปิดเหตุการณ์จากแจ้งเตือน" data-camera-alert-reopen>
+          <%= render "camera_alerts/confirm_form", camera_alert: @alert, incident: @refused_incident %>
+        </dialog>
+      <% end %>
     </div>
   </main>
 </div>

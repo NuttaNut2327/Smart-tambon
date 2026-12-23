@@ -50,6 +50,13 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!listInUse()) currentList().outerHTML = html;
   };
 
+  // On the document, because the list and its dialogs are replaced by every refresh.
+  document.addEventListener("click", (event) => {
+    event.target.closest("[data-camera-alert-confirm]")?.closest(".camera-alert").querySelector("dialog").showModal();
+    event.target.closest("[data-camera-alert-close]")?.closest("dialog").close();
+  });
+  document.querySelector("[data-camera-alert-reopen]")?.showModal();
+
   // A failed refresh is ignored: the page stays usable and the next one tries again.
   window.setInterval(() => [refreshBadge, refreshList].forEach((refresh) => refresh().catch(() => {})), 15000);
 });
