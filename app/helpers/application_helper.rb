@@ -97,6 +97,15 @@ module ApplicationHelper
     0
   end
 
+  # Alerts from Gunpai cameras that nobody has decided yet.
+  def pending_camera_alert_count
+    return 0 unless current_user
+
+    @pending_camera_alert_count ||= CameraAlert.visible_to(current_user).awaiting_review.count
+  rescue Mongoid::Errors::MongoidError
+    0
+  end
+
   # Reporting sources each get their own permanent public form link; edited in the อบต. settings.
   def public_report_sources
     sources = organization_setting&.report_sources || OrganizationSetting::DEFAULT_REPORT_SOURCES

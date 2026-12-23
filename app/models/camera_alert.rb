@@ -6,6 +6,9 @@ class CameraAlert
 
   STATUSES = %w[pending confirming confirmed dismissed].freeze
   LEVELS = %w[info warning critical].freeze
+  AWAITING_REVIEW = %w[pending confirming].freeze
+  LEVEL_LABELS = { "info" => "ข้อมูล", "warning" => "เตือน", "critical" => "วิกฤต" }.freeze
+  DISMISS_REASONS = { "false_detection" => "ตรวจผิด", "not_incident" => "ไม่ใช่เหตุ", "duplicate" => "ซ้ำ" }.freeze
   LATE_AFTER = 5.minutes
 
   field :node_id, type: BSON::ObjectId
@@ -34,7 +37,7 @@ class CameraAlert
   field :histories, type: Array, default: []
 
   index({ node_id: 1, event_id: 1 }, { unique: true })
-  index({ organization_key: 1, status: 1, occurred_at: -1 })
+  index({ organization_key: 1, status: 1, occurred_at: -1, _id: -1 })
 
   validates :node_id, :organization_key, :event_id, :occurred_at, :received_at, presence: true
   validates :status, inclusion: { in: STATUSES }
@@ -50,10 +53,26 @@ class CameraAlert
     end
   }
 
-  def node = GunpaiNode.where(_id: node_id).first
+  # An alert being confirmed is still under review until its incident exists.
+  scope :awaiting_review, -> { where(:status.in => AWAITING_REVIEW) }
+  # The id settles alerts of the same second, so that pages never repeat or skip one.
+  scope :newest_first, -> { order_by(occurred_at: :desc, _id: :desc) }
 
-  # Looked up on every read, so mapping a camera also applies to the alerts it sent before.
-  def cctv_camera = CctvCamera.for_gunpai(node_id, camera_ref)
+  # Loads the nodes and cameras of a whole page at once. The alerts keep them, so use this only for display.
+  def self.preload_sources(alerts)
+    node_ids = alerts.map(&:node_id).uniq
+    nodes = GunpaiNode.where(:_id.in => node_ids).to_a.index_by(&:id)
+    cameras = CctvCamera.where(:gunpai_node_id.in => node_ids, :gunpai_camera_id.in => alerts.map(&:camera_ref).compact_blank.uniq)
+                        .to_a.index_by { |camera| [camera.gunpai_node_id, camera.gunpai_camera_id] }
+    alerts.each { |alert| alert.sources = { node: nodes[alert.node_id], camera: cameras[[alert.node_id, alert.camera_ref]] } }
+  end
+
+  attr_writer :sources
+
+  def node = @sources ? @sources[:node] : GunpaiNode.where(_id: node_id).first
+
+  # Looked up on every read unless preloaded, so mapping a camera also applies to the alerts it sent before.
+  def cctv_camera = @sources ? @sources[:camera] : CctvCamera.for_gunpai(node_id, camera_ref)
 
   def camera_label
     cctv_camera&.name || (node&.reported_camera(camera_ref)&.fetch("title", nil) if camera_ref) || camera_name
@@ -61,4 +80,22 @@ class CameraAlert
 
   # False when the edge clock runs ahead, because the difference is then negative.
   def late? = received_at - occurred_at > LATE_AFTER
+  def late_minutes = ((received_at - occurred_at) / 60).floor
+
+  def image? = image_key.present? && image_purged_at.nil?
+  def title = message.presence || rule_name.presence || "แจ้งเตือนจากกล้อง"
+  def level_label = LEVEL_LABELS.fetch(level)
+  def dismiss_reason_label = DISMISS_REASONS[dismiss_reason]
+
+  # One conditional write, so only the first decision on an alert counts. False when it was already decided.
+  def dismiss!(user:, reason:)
+    label = DISMISS_REASONS[reason] || raise(ArgumentError, "unknown dismiss reason")
+    now = Time.current
+    updated = self.class.where(_id: id, status: "pending").find_one_and_update(
+      { "$set" => { status: "dismissed", dismiss_reason: reason, decided_by: user.username, decided_by_user_id: user.id,
+                    decided_at: now, updated_at: now },
+        "$push" => { histories: { "title" => "ปัดตก: #{label}", "occurred_at" => now.utc.iso8601, "actor" => user.username } } }
+    )
+    updated.present?
+  end
 end

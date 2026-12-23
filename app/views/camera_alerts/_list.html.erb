@@ -1,0 +1,15 @@
+<%# camera_alerts.js replaces this whole element with a fresh copy from data-url. %>
+<section class="users-card users-list-card" data-camera-alert-list data-url="<%= camera_alerts_path(status: @status, page: @page, fragment: "list") %>">
+  <% if @alerts.empty? %>
+    <div class="cctv-empty"><span class="material-symbols-outlined">notifications_off</span><b>ไม่มีรายการ</b></div>
+  <% else %>
+    <%= render partial: "camera_alerts/camera_alert", collection: @alerts, as: :camera_alert %>
+  <% end %>
+  <% if @total_pages > 1 %>
+    <nav class="webhook-pagination" aria-label="แบ่งหน้า">
+      <%= link_to "← ก่อนหน้า", camera_alerts_path(status: @status, page: @page - 1), class: "button-link" unless @page <= 1 %>
+      <span>หน้า <%= @page %> / <%= @total_pages %></span>
+      <%= link_to "ถัดไป →", camera_alerts_path(status: @status, page: @page + 1), class: "button-link" unless @page >= @total_pages %>
+    </nav>
+  <% end %>
+</section>

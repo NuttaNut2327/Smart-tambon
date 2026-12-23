@@ -1,0 +1,34 @@
+<article class="camera-alert">
+  <div class="camera-alert-picture">
+    <% if camera_alert.image? %>
+      <%= link_to image_camera_alert_path(camera_alert), target: "_blank", rel: "noopener" do %><%= image_tag image_camera_alert_path(camera_alert, variant: "thumb"), alt: "ภาพจาก #{camera_alert.camera_label}" %><% end %>
+    <% else %>
+      <span>ไม่มีภาพ</span>
+    <% end %>
+  </div>
+  <div class="camera-alert-body">
+    <h2><%= camera_alert.title %></h2>
+    <p>
+      <span class="camera-alert-level <%= camera_alert.level %>"><%= camera_alert.level_label %></span>
+      <span><%= camera_alert.camera_label %></span>
+      <time datetime="<%= camera_alert.occurred_at.iso8601 %>"><%= thai_short_datetime(camera_alert.occurred_at) %></time>
+      <% if camera_alert.late? %><span class="camera-alert-late">ส่งช้า <%= camera_alert.late_minutes %> นาที</span><% end %>
+    </p>
+    <% unless camera_alert.cctv_camera %>
+      <p>ยังไม่จับคู่กล้อง<% if camera_alert.node&.manageable_by?(current_user) %> · <%= link_to "ไปจับคู่ที่หน้าโหนด", gunpai_node_path(camera_alert.node) %><% end %></p>
+    <% end %>
+    <% if camera_alert.decided_at %>
+      <p><%= ["โดย #{camera_alert.decided_by}", thai_short_datetime(camera_alert.decided_at), camera_alert.dismiss_reason_label&.then { |label| "เหตุผล: #{label}" }].compact.reverse.join(" · ") %></p>
+    <% end %>
+  </div>
+  <div class="camera-alert-actions">
+    <% if camera_alert.status == "pending" %>
+      <%= form_with url: dismiss_camera_alert_path(camera_alert), method: :post do |form| %>
+        <%= form.select :reason, CameraAlert::DISMISS_REASONS.invert, { prompt: "เลือกเหตุผล" }, id: nil, required: true, "aria-label": "เหตุผลที่ปัดตก" %>
+        <%= form.submit "ปัดตก", class: "button-link", name: nil %>
+      <% end %>
+    <% elsif camera_alert.status == "confirming" %>
+      <span class="cctv-status">กำลังเปิดเหตุการณ์</span>
+    <% end %>
+  </div>
+</article>

@@ -1,0 +1,20 @@
+<% inbox_area = current_user.access_area&.name.presence || current_user.subdistrict&.name_th || "ประเทศไทย" %>
+<div class="shell dashboard-shell gis-dashboard users-shell cctv-shell">
+  <%= render "dashboard/sidebar", active_nav: :camera_alerts, initial_area: inbox_area %>
+  <main class="dashboard-main content">
+    <header class="dashboard-header gis-topbar"><div><p class="topbar-kicker"><%= system_name %></p><span class="breadcrumb"><span id="selection-label"><%= inbox_area %></span><b>›</b><span>แจ้งเตือนจากกล้อง</span></span></div><div class="header-avatar"><%= current_user.username.first.upcase %></div></header>
+    <div class="dashboard-content users-page users-workspace">
+      <section class="city-heading users-title-row">
+        <div><p class="page-kicker">อุปกรณ์เฝ้าระวัง</p><h1>แจ้งเตือนจากกล้อง</h1><p>ตรวจภาพที่กล้องแจ้งเข้ามาก่อนเปิดเป็นเหตุการณ์</p></div>
+        <nav class="camera-alert-tabs" aria-label="สถานะแจ้งเตือน">
+          <% CameraAlertsController::TABS.each do |status, label| %>
+            <%= link_to camera_alerts_path(status:), aria: { current: ("page" if status == @status) } do %><%= label %><% if status == "pending" %> <span data-camera-alert-tab-count><%= pending_camera_alert_count %></span><% end %><% end %>
+          <% end %>
+        </nav>
+      </section>
+      <% if notice.present? %><p class="cctv-flash notice" role="status"><%= notice %></p><% end %>
+      <% if alert.present? %><p class="cctv-flash alert" role="alert"><%= alert %></p><% end %>
+      <%= render "camera_alerts/list" %>
+    </div>
+  </main>
+</div>

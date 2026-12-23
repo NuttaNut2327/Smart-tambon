@@ -118,6 +118,13 @@ Rails.application.routes.draw do
       post :revoke
     end
   end
+  resources :camera_alerts, only: :index do
+    get :summary, on: :collection
+    member do
+      get "image(/:variant)", action: :image, as: :image, constraints: { variant: /thumb/ }
+      post :dismiss
+    end
+  end
   patch "gunpai_nodes/:id/cameras/:camera_id", to: "gunpai_nodes#map_camera", as: :map_gunpai_node_camera
   resources :activities do
     patch :acknowledge, on: :member

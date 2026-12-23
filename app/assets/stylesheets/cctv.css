@@ -89,3 +89,26 @@ dialog.cctv-viewer header p,dialog.cctv-viewer footer{color:#b9c2bc !important}
 .city-place-detail .cctv-detail[hidden]{display:none}
 .city-place-detail .cctv-popup-player{width:100%}
 .city-place-detail:has(.cctv-detail:not([hidden])){width:min(420px,calc(100% - 24px));max-width:none}
+
+/* Camera alert inbox */
+.camera-alert-tabs{display:flex;flex-wrap:wrap;gap:8px}
+.camera-alert-tabs a{padding:6px 14px;border:1px solid #d5dbd6;border-radius:999px;color:inherit;text-decoration:none;font-size:14px}
+.camera-alert-tabs a[aria-current=page]{border-color:#2c3930;background:#2c3930;color:#fff}
+.camera-alert{display:grid;grid-template-columns:160px minmax(0,1fr) auto;gap:16px;align-items:center;padding:14px 16px;border-bottom:1px solid #e3e7e2}
+.camera-alert-picture{display:grid;place-items:center;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#eceef0;color:#5f656d;font-size:13px}
+.camera-alert-picture a,.camera-alert-picture img{display:block;width:100%;height:100%}
+.camera-alert-picture img{object-fit:cover}
+.camera-alert-body{min-width:0;overflow-wrap:anywhere}
+.camera-alert-body h2{margin:0 0 4px;font-size:16px}
+.camera-alert-body p{display:flex;flex-wrap:wrap;gap:4px 10px;margin:2px 0 0;font-size:13px;color:#5f6b63}
+.camera-alert-level{font-weight:600;color:#2f6fb0}
+.camera-alert-level::before{content:"●";margin-right:4px}
+.camera-alert-level.warning{color:#8a5d0e}
+.camera-alert-level.critical{color:#b42318}
+.camera-alert-late{padding:0 8px;border-radius:999px;background:#fbf1de;color:#8a5d0e}
+.camera-alert-actions form{display:flex;gap:8px;margin:0}
+.camera-alert-actions select{min-width:150px}
+@media (max-width:760px){
+  .camera-alert{grid-template-columns:96px minmax(0,1fr)}
+  .camera-alert-actions{grid-column:1/-1}
+}

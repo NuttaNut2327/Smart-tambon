@@ -1,0 +1,64 @@
+# The inbox where staff review alerts from Gunpai cameras. Every action reads through CameraAlert.visible_to, so an
+# alert of another organization does not exist here.
+class CameraAlertsController < ApplicationController
+  PAGE_SIZE = 30
+  TABS = { "pending" => "รอตรวจ", "confirmed" => "ยืนยันแล้ว", "dismissed" => "ปัดตก" }.freeze
+  IMAGE_TYPES = { ".jpg" => "image/jpeg", ".webp" => "image/webp" }.freeze
+
+  before_action :set_alert, only: %i[image dismiss]
+
+  def index
+    load_alerts
+    render partial: "list" if params[:fragment] == "list"
+  end
+
+  def summary
+    render json: { pending_count: CameraAlert.visible_to(current_user).awaiting_review.count }
+  end
+
+  # The browser may keep a picture but must ask again each time, so access is checked on every request.
+  def image
+    key = params[:variant] == "thumb" ? @alert.thumbnail_key : @alert.image_key
+    return head(:not_found) unless @alert.image? && key
+    return unless stale?(etag: [@alert.id.to_s, params[:variant]])
+
+    extension = File.extname(key)
+    send_data CameraAlerts::ImageStore.read(key), type: IMAGE_TYPES.fetch(extension), disposition: "inline",
+                                                  filename: "camera-alert-#{@alert.id}#{extension}"
+  rescue CameraAlerts::ImageStore::Unavailable
+    # Without this a browser would keep the failure and have it confirmed as unchanged later.
+    response.delete_header("ETag")
+    head :not_found
+  end
+
+  def dismiss
+    unless CameraAlert::DISMISS_REASONS.key?(params[:reason])
+      load_alerts
+      flash.now[:alert] = "กรุณาเลือกเหตุผลที่ปัดตก"
+      return render(:index, status: :unprocessable_entity)
+    end
+
+    if @alert.dismiss!(user: current_user, reason: params[:reason])
+      redirect_to camera_alerts_path, notice: "ปัดตกแจ้งเตือนแล้ว"
+    else
+      redirect_to camera_alerts_path, alert: "รายการนี้ถูกตรวจแล้ว"
+    end
+  end
+
+  private
+
+  def set_alert
+    @alert = CameraAlert.visible_to(current_user).where(_id: params[:id].to_s).first
+    head :not_found unless @alert
+  end
+
+  def load_alerts
+    @status = params[:status].presence_in(TABS.keys) || "pending"
+    scope = CameraAlert.visible_to(current_user)
+    scope = @status == "pending" ? scope.awaiting_review : scope.where(status: @status)
+    @total_pages = [(scope.count.to_f / PAGE_SIZE).ceil, 1].max
+    @page = params[:page].to_s.to_i.clamp(1, @total_pages)
+    @alerts = scope.newest_first.skip((@page - 1) * PAGE_SIZE).limit(PAGE_SIZE).to_a
+    CameraAlert.preload_sources(@alerts)
+  end
+end
