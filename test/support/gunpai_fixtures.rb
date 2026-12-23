@@ -50,9 +50,9 @@ module GunpaiFixtures
     { image_key: "#{base}.jpg", thumbnail_key: "#{base}_thumb.webp" }
   end
 
-  def real_jpeg
+  def real_jpeg(width: 64)
     require "vips"
-    Vips::Image.black(64, 36, bands: 3).add([40, 120, 80]).cast(:uchar).jpegsave_buffer
+    Vips::Image.black(width, 36, bands: 3).add([40, 120, 80]).cast(:uchar).jpegsave_buffer
   end
 
   private

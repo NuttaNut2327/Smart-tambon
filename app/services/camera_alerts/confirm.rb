@@ -46,7 +46,6 @@ module CameraAlerts
       notify(incident)
       photo_failed = !attach_photo(incident)
       finished = finish(incident)
-      discard_unused_images(incident)
       withdraw_if_dismissed(incident) unless finished
       Result.new(incident:, already_confirmed: !finished || earlier.present?, photo_failed:)
     end
@@ -141,7 +140,7 @@ module CameraAlerts
     def attach_photo(incident)
       return true unless @alert.image? && incident.camera_photo_id.nil? && claimed?
 
-      image = ImageLibrary.import_data!(data: ImageStore.read(@alert.image_key), filename: photo_filename,
+      image = ImageLibrary.import_data!(data: ImageStore.read(@alert.image_key), filename: "camera-alert-#{@alert.id}.jpg",
                                         original_content_type: "image/jpeg", source: "incident", uploaded_by: @user.username,
                                         owner_user_id: incident.owner_user_id, subdistrict_id: incident.subdistrict_id)
       append_photo(incident, image) if claimed? # The import takes long enough to be overtaken.
@@ -157,22 +156,6 @@ module CameraAlerts
       Incident.where(_id: incident.id, camera_photo_id: nil, :"photos.library_image_id".ne => image.id.to_s)
               .find_one_and_update({ "$push" => { photos: image.attachment }, "$set" => { camera_photo_id: image.id.to_s } })
       incident.reload
-    end
-
-    def photo_filename = "camera-alert-#{@alert.id}.jpg"
-
-    # Removes copies of the picture that were imported for this alert but not attached. Only once the alert is decided:
-    # until then another claimant may be about to attach one. Whoever imports or decides last therefore cleans up.
-    def discard_unused_images(incident)
-      return unless @alert.image? && CameraAlert.where(_id: @alert.id, :status.in => %w[confirmed dismissed]).exists?
-
-      LibraryImage.where(owner_user_id: incident.owner_user_id, original_filename: photo_filename).each do |image|
-        next if image.in_use? || Incident.where("photos.library_image_id" => image.id.to_s).exists?
-
-        ImageLibrary.destroy!(image)
-      end
-    rescue StandardError => error
-      Rails.logger.error("Unused camera alert photos could not be removed: #{error.class}")
     end
 
     def finish(incident)

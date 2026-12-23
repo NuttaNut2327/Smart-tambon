@@ -275,11 +275,11 @@ class CameraAlertsConfirmTest < ActiveSupport::TestCase
     assert_equal LibraryImage.find(image.id).attachment, Incident.first.photos.last
   end
 
-  test "a claimant overtaken while importing the photo adds nothing and leaves no unused picture" do
+  test "a claimant overtaken while importing the photo adds nothing" do
     takeover = -> { abandon_claim; confirm(user: @admin); add_staff_photo }
     result = during_import(takeover) { confirm(user: @staff) }
     assert_equal [true, false], [result.already_confirmed, result.photo_failed]
-    assert_only_library_image_attached_with "staff", uploaded_by: @admin
+    assert_camera_photo_added_once_by @admin
   end
 
   test "the photo is added once when a claimant is overtaken right before adding it" do
@@ -290,30 +290,31 @@ class CameraAlertsConfirmTest < ActiveSupport::TestCase
       add_staff_photo
     end
     before_append(takeover) { confirm(user: @staff) }
-    assert_only_library_image_attached_with "staff", uploaded_by: @admin
+    assert_camera_photo_added_once_by @admin
   end
 
-  test "a claimant that was overtaken does not remove the picture the other one is about to add" do
-    overtaken = lambda do |_image|
-      # The first claimant imported this picture, was overtaken and now cleans up while the second one still works.
-      CameraAlerts::Confirm.new(alert: @alert, user: @admin, attributes: {}).send(:discard_unused_images, Incident.first)
-    end
-    assert_not before_append(overtaken) { confirm(user: @staff) }.photo_failed
-    assert_equal [LibraryImage.first.id.to_s], photo_ids
-  end
-
-  test "a photo that could not be added keeps the incident and is removed from the library" do
+  test "a photo that could not be added keeps the incident" do
     result = before_append(->(_image) { raise "database down" }) { confirm(user: @staff) }
     assert result.photo_failed
     assert_equal ["confirmed", 1, []], [@alert.reload.status, Incident.count, photo_ids]
-    assert_equal [0, []], [LibraryImage.count, library_objects]
   end
 
-  test "a picture that was in the library before stays there when it could not be added" do
-    ImageLibrary.import_data!(data: CameraAlerts::ImageStore.read(@alert.image_key), filename: "ของเดิม.jpg", source: "library",
-                              owner_user_id: @staff.id, subdistrict_id: @subdistrict.id)
-    assert before_append(->(_image) { raise "database down" }) { confirm(user: @staff) }.photo_failed
-    assert_equal [["ของเดิม"], 2], [LibraryImage.all.map(&:title), library_objects.size]
+  # The inbox gives a saved still this name, so people upload such files too.
+  test "confirming never deletes a library picture" do
+    uploads = { "another subdistrict" => [real_jpeg, @other_subdistrict], "an edited copy" => [real_jpeg(width: 32), @subdistrict],
+                "the same file" => [real_jpeg, @subdistrict] }
+    [false, true].each do |attach_fails|
+      uploads.each do |name, (data, subdistrict)|
+        LibraryImage.delete_all
+        alert = create_alert(camera_ref: REF, **stored_picture(data: real_jpeg))
+        uploaded = ImageLibrary.import_data!(data:, filename: "camera-alert-#{alert.id}.jpg", source: "library", uploaded_by: @staff.username,
+                                             owner_user_id: @staff.id, subdistrict_id: subdistrict.id)
+        result = before_append((->(_image) { raise "database down" } if attach_fails)) { confirm(user: @staff, alert:) }
+        assert_equal attach_fails, result.photo_failed
+        assert LibraryImage.where(_id: uploaded.id).exists?, "#{name}, attach fails: #{attach_fails}"
+        assert_empty [uploaded.image["key"], uploaded.thumbnail["key"]] - @stored_objects.keys
+      end
+    end
   end
 
   test "an alert without a picture is confirmed without a photo" do
@@ -387,13 +388,11 @@ class CameraAlertsConfirmTest < ActiveSupport::TestCase
 
   def add_staff_photo = Incident.first.push(photos: { "id" => "staff", "library_image_id" => "staff" })
   def photo_ids = Incident.first.photos.map { |photo| photo["id"] }
-  def library_objects = @stored_objects.keys.grep(/\Alibrary\//).sort
 
-  def assert_only_library_image_attached_with(*other_photos, uploaded_by:)
-    image = LibraryImage.first
-    assert_equal [1, uploaded_by.username], [LibraryImage.count, image.uploaded_by]
-    assert_equal [image.id.to_s, *other_photos], photo_ids
-    assert_equal [image.image["key"], image.thumbnail["key"]].sort, library_objects
+  def assert_camera_photo_added_once_by(user)
+    camera_photo_id, *others = photo_ids
+    assert_equal ["staff"], others
+    assert_equal user.username, LibraryImage.find(camera_photo_id).uploaded_by
   end
 
   # Calls the hook once, after the import has found no copy in the library and before it stores one.
