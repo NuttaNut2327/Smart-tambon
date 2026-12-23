@@ -664,17 +664,16 @@ document.addEventListener('DOMContentLoaded', () => {
   const deleteForm = deleteDialog.querySelector('[data-crop-settings-delete-form]');
   actions.querySelector('[data-crop-delete-open]').addEventListener('click', () => {
     if (!selectedPlot) return;
+    actions.open = false;
     deleteDialog.querySelector('[data-crop-delete-name]').textContent = selectedPlot.display_code;
     deleteDialog.showModal();
+  });
+  document.addEventListener('click', event => {
+    if (actions.open && !actions.contains(event.target)) actions.open = false;
   });
   deleteDialog.querySelectorAll('[data-crop-delete-close]').forEach(button => button.addEventListener('click', () => deleteDialog.close()));
   deleteDialog.addEventListener('click', event => { if (event.target === deleteDialog) deleteDialog.close(); });
   deleteForm.addEventListener('submit', event => { if (!selectedPlot) event.preventDefault(); });
-  const dialog = document.querySelector('[data-crop-cycle-dialog]');
-  const cycleForm = dialog.querySelector('[data-crop-cycle-form]');
-  cycleForm.addEventListener('submit', event => {
-    if (reportDateIssue(validateCycleDateFields(cycleForm))) event.preventDefault();
-  });
   let selectedPlot;
   const select = id => {
     const plot = plots.find(item => item.id === id);
@@ -682,6 +681,7 @@ document.addEventListener('DOMContentLoaded', () => {
     selectedPlot = plot;
     detailCard.hidden = false;
     actions.hidden = false;
+    actions.open = false;
     actions.querySelector('[data-crop-edit-link]').href = `/crop_plots/${encodeURIComponent(plot.id)}/edit`;
     deleteForm.action = `/crop_plots/${encodeURIComponent(plot.id)}`;
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
@@ -712,21 +712,10 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   detailCard.querySelector('[data-crop-detail-close]').addEventListener('click', () => {
     detailCard.hidden = true;
+    actions.open = false;
     selectedPlot = undefined;
     plotLayer.setStyle(new ol.style.Style({ stroke: new ol.style.Stroke({ color: '#d14a3f', width: 2.5 }), fill: new ol.style.Fill({ color: 'rgba(0,0,0,0)' }) }));
   });
   map.on('singleclick', event => { const item = map.forEachFeatureAtPixel(event.pixel, found => found); if (item?.get('plotId')) select(item.get('plotId')); });
-  actions.querySelector('[data-crop-cycle-open]').addEventListener('click', () => {
-    if (!selectedPlot) return;
-    cycleForm.reset();
-    populateActivityChoices(cycleForm, selectedPlot.farm_activities || []);
-    cycleForm.querySelector('[data-crop-cycle-method]').disabled = true;
-    cycleForm.action = `/crop_plots/${encodeURIComponent(selectedPlot.id)}/crop_cycles`;
-    dialog.querySelector('[data-crop-cycle-title]').textContent = 'เพิ่มข้อมูลผลผลิต';
-    dialog.querySelector('[data-crop-cycle-plot-name]').textContent = `แปลง: ${selectedPlot.display_code}`;
-    dialog.showModal();
-  });
-  dialog.querySelectorAll('[data-crop-cycle-close]').forEach(button => button.addEventListener('click', () => dialog.close()));
-  dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
   if (selectedId) select(selectedId);
 });

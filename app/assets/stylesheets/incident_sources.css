@@ -8,6 +8,8 @@
 .city-place-detail h3 { margin: 3px 0 7px; font-size: 18px; line-height: 1.35; }
 .city-place-detail p { margin: 5px 0; font-size: 13px; line-height: 1.5; }
 .city-place-detail a { font-size: 13px; }
+.city-place-detail > [data-close-place-detail] { top: 12px; right: 12px; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 7px; background: #f1f4f0; color: #607466; font-size: 20px; line-height: 1; }
+.city-place-detail > [data-close-place-detail]:hover { background: #e4ebe4; color: #2c3930; }
 .city-place-detail > div { align-self: start; }
 .city-place-detail a[hidden] { display: none; }
 
