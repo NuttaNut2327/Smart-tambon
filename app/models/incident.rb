@@ -50,6 +50,7 @@ class Incident
   field :initial_impact, type: String
   field :duplicate_confirmations, type: Array, default: []
   field :photos, type: Array, default: []
+  field :camera_photo_id, type: String # The photo that came with the confirmed camera alert, once added.
   field :assigned_to, type: String
   field :received_by, type: String
   field :received_by_user_id, type: Integer

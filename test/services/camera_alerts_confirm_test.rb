@@ -266,6 +266,56 @@ class CameraAlertsConfirmTest < ActiveSupport::TestCase
     assert_empty Incident.first.photos
   end
 
+  test "a photo staff added while the camera photo was imported stays" do
+    result = during_import(-> { add_staff_photo }) { confirm(user: @staff) }
+    assert_not result.photo_failed
+    image = LibraryImage.first
+    assert_equal ["staff", image.id.to_s], photo_ids
+    assert_equal photo_ids, result.incident.photos.map { |photo| photo["id"] }
+    assert_equal LibraryImage.find(image.id).attachment, Incident.first.photos.last
+  end
+
+  test "a claimant overtaken while importing the photo adds nothing and leaves no unused picture" do
+    takeover = -> { abandon_claim; confirm(user: @admin); add_staff_photo }
+    result = during_import(takeover) { confirm(user: @staff) }
+    assert_equal [true, false], [result.already_confirmed, result.photo_failed]
+    assert_only_library_image_attached_with "staff", uploaded_by: @admin
+  end
+
+  test "the photo is added once when a claimant is overtaken right before adding it" do
+    takeover = lambda do |image|
+      image.set(checksum: "both imported at the same time") # So the second claimant gets a copy of its own.
+      abandon_claim
+      confirm(user: @admin)
+      add_staff_photo
+    end
+    before_append(takeover) { confirm(user: @staff) }
+    assert_only_library_image_attached_with "staff", uploaded_by: @admin
+  end
+
+  test "a claimant that was overtaken does not remove the picture the other one is about to add" do
+    overtaken = lambda do |_image|
+      # The first claimant imported this picture, was overtaken and now cleans up while the second one still works.
+      CameraAlerts::Confirm.new(alert: @alert, user: @admin, attributes: {}).send(:discard_unused_images, Incident.first)
+    end
+    assert_not before_append(overtaken) { confirm(user: @staff) }.photo_failed
+    assert_equal [LibraryImage.first.id.to_s], photo_ids
+  end
+
+  test "a photo that could not be added keeps the incident and is removed from the library" do
+    result = before_append(->(_image) { raise "database down" }) { confirm(user: @staff) }
+    assert result.photo_failed
+    assert_equal ["confirmed", 1, []], [@alert.reload.status, Incident.count, photo_ids]
+    assert_equal [0, []], [LibraryImage.count, library_objects]
+  end
+
+  test "a picture that was in the library before stays there when it could not be added" do
+    ImageLibrary.import_data!(data: CameraAlerts::ImageStore.read(@alert.image_key), filename: "ของเดิม.jpg", source: "library",
+                              owner_user_id: @staff.id, subdistrict_id: @subdistrict.id)
+    assert before_append(->(_image) { raise "database down" }) { confirm(user: @staff) }.photo_failed
+    assert_equal [["ของเดิม"], 2], [LibraryImage.all.map(&:title), library_objects.size]
+  end
+
   test "an alert without a picture is confirmed without a photo" do
     [create_alert(camera_ref: REF), create_alert(camera_ref: REF, **stored_picture, image_purged_at: Time.current)].each do |alert|
       result = confirm(user: @staff, alert:)
@@ -333,6 +383,35 @@ class CameraAlertsConfirmTest < ActiveSupport::TestCase
     @alert.reload
     assert_equal ["pending", incident_id, nil, nil, 0], [@alert.status, @alert.incident_id, @alert.claimed_at, @alert.claimed_by, Incident.count]
     assert_no_enqueued_jobs only: NotificationDispatchJob
+  end
+
+  def add_staff_photo = Incident.first.push(photos: { "id" => "staff", "library_image_id" => "staff" })
+  def photo_ids = Incident.first.photos.map { |photo| photo["id"] }
+  def library_objects = @stored_objects.keys.grep(/\Alibrary\//).sort
+
+  def assert_only_library_image_attached_with(*other_photos, uploaded_by:)
+    image = LibraryImage.first
+    assert_equal [1, uploaded_by.username], [LibraryImage.count, image.uploaded_by]
+    assert_equal [image.id.to_s, *other_photos], photo_ids
+    assert_equal [image.image["key"], image.thumbnail["key"]].sort, library_objects
+  end
+
+  # Calls the hook once, after the import has found no copy in the library and before it stores one.
+  def during_import(hook, &)
+    convert = ImageLibrary.method(:convert)
+    ImageLibrary.stub(:convert, ->(data) { current, hook = hook, nil; current&.call; convert.call(data) }, &)
+  end
+
+  # Calls the hook once with the imported picture, after the last check of the claim.
+  def before_append(hook, &)
+    import = ImageLibrary.method(:import_data!)
+    intercepted = lambda do |**arguments|
+      import.call(**arguments).tap do |image|
+        current, hook = hook, nil
+        image.define_singleton_method(:attachment) { current.call(self); super() } if current
+      end
+    end
+    ImageLibrary.stub(:import_data!, intercepted, &)
   end
 
   # Runs the block in place of the database insert of an incident and hands it the real insert.
