@@ -189,6 +189,15 @@ document.addEventListener("DOMContentLoaded", () => {
     zIndex:19,
     style:feature=>window.SmartTambonProjects?.markerStyle(feature.get("project")?.status)
   });
+  const cropPlotLayer = new ol.layer.Vector({
+    source:new ol.source.Vector(),
+    visible:false,
+    zIndex:16,
+    style:new ol.style.Style({
+      stroke:new ol.style.Stroke({color:"#d14a3f",width:2.5}),
+      fill:new ol.style.Fill({color:"rgba(209,74,63,.12)"})
+    })
+  });
   const areaSelectionLayer = new ol.layer.Vector({
     source:new ol.source.Vector(),
     style:new ol.style.Style({
@@ -205,7 +214,7 @@ document.addEventListener("DOMContentLoaded", () => {
     source:new ol.source.Vector(),
     style:new ol.style.Style({image:new ol.style.Circle({radius:7,fill:new ol.style.Fill({color:"#438a61"}),stroke:new ol.style.Stroke({color:"white",width:3})})})
   });
-  const map = new ol.Map({ target:"map", layers:[street,satellite,overviewBoundaries,districtBoundaries,siblingBoundaries,highlight,villageBoundaryLayer,...Object.values(placeLayers),importedPlacesLayer,importedDatasetLayer,waterStationLayer,buildingLayer,gistdaDroughtLayer,gistdaFloodTileLayer,gistdaFloodLayer,disasterEventLayer,gistdaHotspotLayer,hotspotLayer,projectLayer,cctvLayer,activityLayer,areaSelectionDimLayer,areaSelectionLayer,areaSelectionEndpointsLayer], view:new ol.View({center:ol.proj.fromLonLat([100.5018,13.7563]),zoom:6,minZoom:5,maxZoom:19,extent:ol.proj.get("EPSG:3857").getExtent()}) });
+  const map = new ol.Map({ target:"map", layers:[street,satellite,overviewBoundaries,districtBoundaries,siblingBoundaries,highlight,villageBoundaryLayer,...Object.values(placeLayers),importedPlacesLayer,importedDatasetLayer,waterStationLayer,buildingLayer,gistdaDroughtLayer,gistdaFloodTileLayer,gistdaFloodLayer,disasterEventLayer,cropPlotLayer,gistdaHotspotLayer,hotspotLayer,projectLayer,cctvLayer,activityLayer,areaSelectionDimLayer,areaSelectionLayer,areaSelectionEndpointsLayer], view:new ol.View({center:ol.proj.fromLonLat([100.5018,13.7563]),zoom:6,minZoom:5,maxZoom:19,extent:ol.proj.get("EPSG:3857").getExtent()}) });
   window.smartCityMap=map;
   fetch("/api/imported_datasets",{headers:{Accept:"application/json"}}).then(response=>response.ok?response.json():null).then(data=>{
     if(!data)return;
@@ -1417,6 +1426,44 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
   loadProjects();
+  const cropPlotToggle=document.querySelector("[data-crop-plot-layer-toggle]");
+  const cropPlotCount=document.querySelector("[data-crop-plot-layer-count]");
+  let cropPlotsLoaded=false;
+  async function loadCropPlots() {
+    if(!cropPlotToggle || !cropPlotToggle.checked) return;
+    if(cropPlotsLoaded){
+      cropPlotLayer.setVisible(true);
+      const count=cropPlotLayer.getSource().getFeatures().length;
+      cropPlotCount.textContent=count ? `${count} แปลง` : "ยังไม่มีแปลง";
+      return;
+    }
+    cropPlotCount.textContent="กำลังโหลด…";
+    try {
+      const response=await fetch("/api/crop_plots",{headers:{Accept:"application/json"}});
+      if(!response.ok) throw new Error(response.status);
+      const payload=await response.json();
+      const features=new ol.format.GeoJSON().readFeatures(payload,{featureProjection:"EPSG:3857"})
+        .filter(feature=>feature.getGeometry() && (!selectedAreaGeometry || selectedAreaGeometry.intersectsExtent(feature.getGeometry().getExtent())));
+      features.forEach(feature=>feature.set("crop_plot",{
+        id:feature.get("id"), code:feature.get("code"), area_rai:feature.get("area_rai"),
+        village:feature.get("village"), crop:feature.get("crop")
+      }));
+      cropPlotLayer.getSource().clear();
+      cropPlotLayer.getSource().addFeatures(features);
+      cropPlotsLoaded=true;
+      cropPlotCount.textContent=cropPlotToggle.checked ? (features.length ? `${features.length} แปลง` : "ยังไม่มีแปลง") : "ปิดอยู่";
+      cropPlotLayer.setVisible(cropPlotToggle.checked);
+    } catch(error) {
+      cropPlotCount.textContent="โหลดไม่สำเร็จ";
+      console.warn("Unable to load crop plots",error);
+    }
+  }
+  cropPlotToggle?.addEventListener("change",()=>{
+    cropPlotLayer.setVisible(cropPlotToggle.checked && cropPlotsLoaded);
+    cropPlotCount.textContent=cropPlotToggle.checked ? cropPlotCount.textContent : "ปิดอยู่";
+    loadCropPlots();
+  });
+  loadCropPlots();
   const activityToggle=document.querySelector("[data-activity-layer-toggle]");
   const activityCount=document.querySelector("[data-activity-layer-count]");
   activityToggle?.addEventListener("change",()=>activityLayer.setVisible(activityToggle.checked));
@@ -1695,7 +1742,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if(areaSelectionToolActive) return;
     stopCctvPopup();
     buildings.select(null);
-    const feature = map.forEachFeatureAtPixel(event.pixel, item => (item.get("cctv_camera") || item.get("fire_hotspot") || item.get("gistda") || item.get("disaster_event") || item.get("activity") || item.get("project") || item.get("place") || item.get("water_station") || ["agencies","location_trackers"].includes(item.get("data_type"))) ? item : null);
+    const feature = map.forEachFeatureAtPixel(event.pixel, item => (item.get("cctv_camera") || item.get("fire_hotspot") || item.get("gistda") || item.get("disaster_event") || item.get("crop_plot") || item.get("activity") || item.get("project") || item.get("place") || item.get("water_station") || ["agencies","location_trackers"].includes(item.get("data_type"))) ? item : null);
     const cctvCamera=feature?.get("cctv_camera");
     if(cctvCamera){
       const place=[cctvCamera.location_name,cctvCamera.subdistrict_name&&`ต.${cctvCamera.subdistrict_name}`].filter(Boolean).join(" ");
@@ -1724,6 +1771,16 @@ document.addEventListener("DOMContentLoaded", () => {
     const disasterEvent=feature?.get("disaster_event");
     if(disasterEvent){
       popupElement.innerHTML=window.SmartTambonDisasterEvents?.popupHtml(disasterEvent,disasterEventColors) || "";
+      popupElement.hidden=false; popup.setPosition(event.coordinate);
+      panPopupIntoView();
+      return;
+    }
+    const cropPlot=feature?.get("crop_plot");
+    if(cropPlot){
+      const location=cropPlot.village ? `<p>หมู่บ้าน: ${escapeHtml(cropPlot.village)}</p>` : "";
+      const crop=cropPlot.crop ? `<p>พืชรอบล่าสุด: ${escapeHtml(cropPlot.crop)}</p>` : "";
+      const area=Number.isFinite(Number(cropPlot.area_rai)) && cropPlot.area_rai!=null ? `<p>พื้นที่ ${Number(cropPlot.area_rai).toLocaleString("th-TH",{maximumFractionDigits:2})} ไร่</p>` : "";
+      popupElement.innerHTML=`<strong>แปลงเพาะปลูก ${escapeHtml(cropPlot.code)}</strong>${area}${crop}${location}<a href="/crop_plots?plot_id=${encodeURIComponent(cropPlot.id)}">ดูในทะเบียนเพาะปลูก</a>`;
       popupElement.hidden=false; popup.setPosition(event.coordinate);
       panPopupIntoView();
       return;

@@ -8,10 +8,90 @@ class ContingencyPlansTest < ActionDispatch::IntegrationTest
   end
 
   teardown do
+    CropPlot.where(name: "แปลงประเมินผลกระทบทดสอบ").delete_all
     ContingencyPlan.delete_all
     ResourceRule.delete_all
     AdminAuditLog.where(action: "delete_contingency_plan").delete_all
     @user&.destroy
+  end
+
+  test "assessment reports intersected crop area and potential loss with a documented price" do
+    polygon = { "type" => "Polygon", "coordinates" => [[[100, 13], [100.01, 13],
+      [100.01, 13.01], [100, 13.01], [100, 13]]] }
+    plot = CropPlot.create!(organization_key: @user.organization_key, owner_user_id: @user.id,
+      name: "แปลงประเมินผลกระทบทดสอบ", geometry: polygon,
+      crop_cycles: [{ "crop" => "ข้าว", "planted_on" => 1.day.ago.to_date.iso8601,
+        "expected_harvest_on" => 1.month.from_now.to_date.iso8601, "status" => "growing",
+        "expected_yield_kg_per_rai" => "500", "reference_price_baht_per_kg" => "10" }])
+    impact_area = { "type" => "Polygon", "coordinates" => [[[100, 13], [100.005, 13],
+      [100.005, 13.01], [100, 13.01], [100, 13]]] }
+
+    post calculate_situation_assessment_path, params: { geometry: impact_area, disaster_type: "flood" }, as: :json
+
+    assert_response :success
+    impact = response.parsed_body.fetch("crop_impact")
+    assert_equal 1, impact["plot_count"]
+    assert_equal 1, impact["valued_plot_count"]
+    assert_equal plot.id.to_s, impact.dig("plots", 0, "id")
+    assert_in_delta impact["affected_area_rai"] * 500 * 10, impact["estimated_full_loss_baht"], 25
+    assert_operator impact["affected_area_rai"], :>, 0
+    assert_operator impact["affected_area_rai"], :<, CropPlotGeometryService.overlap_rai(polygon, polygon)
+  end
+
+  test "assessment values livestock by the affected share of animals per plot" do
+    polygon = { "type" => "Polygon", "coordinates" => [[[100, 13], [100.01, 13],
+      [100.01, 13.01], [100, 13.01], [100, 13]]] }
+    full_area = CropPlotGeometryService.overlap_rai(polygon, polygon)
+    CropPlot.create!(organization_key: @user.organization_key, owner_user_id: @user.id,
+      name: "แปลงประเมินผลกระทบทดสอบ", geometry: polygon, area_rai: full_area,
+      crop_cycles: [{ "crop" => "กระบือ", "planted_on" => 1.day.ago.to_date.iso8601,
+        "expected_harvest_on" => 1.month.from_now.to_date.iso8601, "status" => "growing",
+        "expected_yield" => "20", "yield_unit" => "ตัว/แปลง",
+        "reference_price" => "10000", "price_unit" => "บาท/ตัว" }])
+    impact_area = { "type" => "Polygon", "coordinates" => [[[100, 13], [100.005, 13],
+      [100.005, 13.01], [100, 13.01], [100, 13]]] }
+
+    post calculate_situation_assessment_path, params: { geometry: impact_area, disaster_type: "flood" }, as: :json
+
+    assert_response :success
+    impact = response.parsed_body.fetch("crop_impact")
+    assert_equal "บาท/ตัว", impact.dig("plots", 0, "activities", 0, "price_unit")
+    assert_equal "ตัว/แปลง", impact.dig("plots", 0, "activities", 0, "yield_unit")
+    assert_in_delta 100_000, impact["estimated_full_loss_baht"], 1_000
+  end
+
+  test "assessment multiplies tons per rai by baht per ton" do
+    polygon = { "type" => "Polygon", "coordinates" => [[[100, 13], [100.01, 13],
+      [100.01, 13.01], [100, 13.01], [100, 13]]] }
+    CropPlot.create!(organization_key: @user.organization_key, owner_user_id: @user.id,
+      name: "แปลงประเมินผลกระทบทดสอบ", geometry: polygon,
+      crop_cycles: [{ "crop" => "ข้าวเปลือก", "planted_on" => 1.day.ago.to_date.iso8601,
+        "expected_harvest_on" => 1.month.from_now.to_date.iso8601, "status" => "growing",
+        "expected_yield" => "0.8", "yield_unit" => "ตัน/ไร่",
+        "reference_price" => "15000", "price_unit" => "บาท/ตัน" }])
+
+    post calculate_situation_assessment_path, params: { geometry: polygon, disaster_type: "flood" }, as: :json
+
+    assert_response :success
+    impact = response.parsed_body.fetch("crop_impact")
+    assert_equal "บาท/ตัน", impact.dig("plots", 0, "activities", 0, "price_unit")
+    assert_in_delta impact["affected_area_rai"] * 0.8 * 15_000,
+      impact["estimated_full_loss_baht"], 50
+  end
+
+  test "assessment leaves crop value unknown when yield or price is missing" do
+    polygon = { "type" => "Polygon", "coordinates" => [[[100, 13], [100.001, 13],
+      [100.001, 13.001], [100, 13.001], [100, 13]]] }
+    CropPlot.create!(organization_key: @user.organization_key, owner_user_id: @user.id,
+      name: "แปลงประเมินผลกระทบทดสอบ", geometry: polygon)
+
+    post calculate_situation_assessment_path, params: { geometry: polygon, disaster_type: "flood" }, as: :json
+
+    assert_response :success
+    impact = response.parsed_body.fetch("crop_impact")
+    assert_equal 1, impact["plot_count"]
+    assert_equal 0, impact["valued_plot_count"]
+    assert_nil impact.dig("plots", 0, "estimated_full_loss_baht")
   end
 
   test "changing the assessment disaster type replaces a rule from the previous type" do

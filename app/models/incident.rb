@@ -14,7 +14,7 @@ class Incident
     "public_service" => { label: "หน่วยบริการเคลื่อนที่", icon: "volunteer_activism" },
     "other" => { label: "กิจกรรมอื่น ๆ", icon: "event" }
   }.freeze
-  ACTIVITY_PHASES = { "upcoming" => "กำลังจะเริ่ม", "ongoing" => "กำลังจัดงาน", "finished" => "สิ้นสุดแล้ว" }.freeze
+  ACTIVITY_PHASES = { "upcoming" => "กำลังจะเริ่ม", "ongoing" => "กำลังจัด", "finished" => "สิ้นสุด" }.freeze
   DISASTER_INCIDENT_TYPES = ["น้ำท่วม", "ไฟป่า", "พายุ", "ดินถล่ม", "ภัยแล้ง", "อื่น ๆ"].freeze
   STATUSES = %w[pending assessing in_progress completed].freeze
   SEVERITIES = %w[general non_urgent urgent very_urgent critical waiting watch].freeze
@@ -125,7 +125,7 @@ class Incident
     activities.where(deleted_at: nil, :status.ne => "completed", :ends_at.lte => now).each do |activity|
       activity.histories << {
         "title" => "สิ้นสุดกิจกรรม",
-        "description" => activity.received_at ? "สิ้นสุดอัตโนมัติตามเวลาที่กำหนด" : "สิ้นสุดอัตโนมัติตามเวลาที่กำหนด (ยังไม่มีผู้รับเรื่อง)",
+        "description" => "สิ้นสุดอัตโนมัติตามเวลาที่กำหนด",
         "occurred_at" => activity.ends_at.utc.iso8601,
         "actor" => "ระบบ",
         "resources" => []
@@ -148,11 +148,7 @@ class Incident
   end
 
   def activity_phase_label = ACTIVITY_PHASES.fetch(activity_phase)
-  def activity_status_label
-    return "สิ้นสุดแล้ว" if status == "completed"
-
-    status == "pending" ? "รอรับเรื่อง" : "รับเรื่องแล้ว"
-  end
+  def activity_status_label = activity_phase_label
 
   def report_source_label
     report_source_name.presence || (report_source_type == "citizen" ? "ประชาชน" : "เจ้าหน้าที่")

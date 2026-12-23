@@ -41,6 +41,19 @@ document.addEventListener("DOMContentLoaded", () => {
   const simulationGridSource = new ol.source.Vector();
   const isCityMap = page.dataset.cityMap === "true";
   const isPlanningMode = page.dataset.planningMode === "true";
+  const savedLayerChoices = (() => {
+    try { return JSON.parse(page.querySelector("[data-map-layer-preferences]")?.textContent || "{}"); }
+    catch (_error) { return {}; }
+  })();
+  if (isCityMap && !isPlanningMode) {
+    page.querySelector("[data-layer-panel]")?.querySelectorAll('input[type="checkbox"]').forEach((input) => {
+      const key = input.dataset.layerToggle ? `layer:${input.dataset.layerToggle}`
+        : input.dataset.cityDatasetToggle ? `dataset:${input.dataset.cityDatasetToggle}`
+        : input.dataset.cityIncidentStatus ? `incident-status:${input.dataset.cityIncidentStatus}`
+        : input.dataset.cityIncidentToggle ? `incident-source:${input.dataset.cityIncidentToggle}` : null;
+      if (key && Object.prototype.hasOwnProperty.call(savedLayerChoices, key)) input.checked = savedLayerChoices[key] === true;
+    });
+  }
   const embeddedBoundaryData = (() => {
     try {
       const value = page.querySelector("[data-assessment-boundary]")?.textContent?.trim();
@@ -67,6 +80,9 @@ document.addEventListener("DOMContentLoaded", () => {
   })();
   const incidentSourceNames = [...new Set(cityIncidents.map((incident) => incident.source || "ไม่ระบุแหล่งที่มา"))];
   const hiddenIncidentSources = new Set();
+  page.querySelectorAll("[data-city-incident-toggle]").forEach((input) => {
+    if (!input.checked) hiddenIncidentSources.add(input.dataset.cityIncidentToggle);
+  });
   const placeConfig = {
     government: { color: "#2563a6", icon: "account_balance" }, education: { color: "#d49a18", icon: "school" },
     health: { color: "#d6455d", icon: "heart_plus" }, culture: { color: "#7b57a6", icon: "folded_hands" },
@@ -98,6 +114,7 @@ document.addEventListener("DOMContentLoaded", () => {
         text: new ol.style.Text({ text: icon, font: '18px "Material Symbols Outlined"', fill: new ol.style.Fill({ color: "#fff" }), offsetY: -25 })
       });
     } });
+    layer.setVisible(input.checked);
     return [input.dataset.cityDatasetToggle, { input, source, layer, color }];
   }));
   const placeStyleCache = {};
@@ -194,6 +211,16 @@ document.addEventListener("DOMContentLoaded", () => {
   const cctvSource = new ol.source.Vector();
   const activitySource = new ol.source.Vector();
   const activityLayer = new ol.layer.Vector({ source: activitySource, zIndex: 26, style: (feature) => window.SmartTambonActivities?.markerStyle(feature.get("activity"), () => activityLayer.changed()) });
+  const cropPlotSource = new ol.source.Vector();
+  const cropPlotLayer = new ol.layer.Vector({ source: cropPlotSource, zIndex: 18, visible: page.querySelector('[data-layer-toggle="crop-plots"]')?.checked === true, style: new ol.style.Style({
+    stroke: new ol.style.Stroke({ color: "#168a45", width: 2.5 }),
+    fill: new ol.style.Fill({ color: "rgba(22,138,69,.20)" })
+  }) });
+  const cropImpactSource = new ol.source.Vector();
+  const cropImpactLayer = new ol.layer.Vector({ source: cropImpactSource, zIndex: 20, style: new ol.style.Style({
+    stroke: new ol.style.Stroke({ color: "#e14b2d", width: 3 }),
+    fill: new ol.style.Fill({ color: "rgba(225,75,45,.28)" })
+  }) });
   const hotspotSource = new ol.source.Vector();
   const hotspotLayer = new ol.layer.Vector({ source: hotspotSource, zIndex: 24, style: (feature) => window.SmartTambonHotspots?.markerStyle(feature.get("fireHotspot")) });
   const cctvLayer = new ol.layer.Vector({ source: cctvSource, zIndex: 25, style: (feature) => window.SmartTambonCctv?.markerStyle(feature.get("cctvCamera")?.status) });
@@ -224,7 +251,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const managedViewExtent = embeddedBoundaryGeometry
     ? ol.extent.buffer(embeddedBoundaryGeometry.getExtent(), Math.max(ol.extent.getWidth(embeddedBoundaryGeometry.getExtent()), ol.extent.getHeight(embeddedBoundaryGeometry.getExtent())) * 0.2)
     : ol.proj.get("EPSG:3857").getExtent();
-  const map = new ol.Map({ target: mapElement, layers: [roadLayer, satelliteLayer, maskLayer, boundaryLayer, villageBoundaryLayer, placesLayer, waterLayer, hotspotLayer, cctvLayer, activityLayer, ...importedDatasetLayers.values()].map((entry) => entry.layer || entry).concat([cityIncidentLayer, selectionLayer, simulationGridLayer, simulationPointLayer, incidentLayer]), view: new ol.View({ center: initialMapCenter, zoom: initialMapZoom, minZoom: 5, maxZoom: 18, extent: managedViewExtent }), controls: [] });
+  const map = new ol.Map({ target: mapElement, layers: [roadLayer, satelliteLayer, maskLayer, boundaryLayer, villageBoundaryLayer, placesLayer, waterLayer, cropPlotLayer, cropImpactLayer, hotspotLayer, cctvLayer, activityLayer, ...importedDatasetLayers.values()].map((entry) => entry.layer || entry).concat([cityIncidentLayer, selectionLayer, simulationGridLayer, simulationPointLayer, incidentLayer]), view: new ol.View({ center: initialMapCenter, zoom: initialMapZoom, minZoom: 5, maxZoom: 18, extent: managedViewExtent }), controls: [] });
   window.smartCityAssessmentMap = map;
   let active2dBasemap = "road";
   const show2dBasemap = (mode = active2dBasemap) => {
@@ -269,6 +296,8 @@ document.addEventListener("DOMContentLoaded", () => {
   let cesiumBoundary = null;
   let cesiumVillageBoundaries = null;
   let cesiumSelection = null;
+  let cesiumCropImpact = null;
+  let latestCropImpactRows = [];
   let cesiumPlaces = null;
   let cesiumWater = null;
   let cesiumIncidentDataSource = null;
@@ -373,6 +402,26 @@ document.addEventListener("DOMContentLoaded", () => {
     contact.textContent = properties.phone ? `โทร. ${properties.phone}` : ""; contact.hidden = !contact.textContent;
     const link = placeDetail.querySelector("[data-place-detail-link]");
     link.removeAttribute("href"); link.textContent = ""; link.hidden = true;
+    placeDetail.hidden = false;
+  };
+  const showCropPlotDetail = (plot) => {
+    if (!placeDetail || !plot) return;
+    const icon = placeDetail.querySelector("[data-place-detail-icon]");
+    icon.textContent = "potted_plant";
+    icon.style.backgroundColor = "#168a45";
+    placeDetail.querySelector("[data-place-detail-category]").textContent = "พื้นที่เพาะปลูก";
+    placeDetail.querySelector("[data-place-detail-name]").textContent = plot.code || "แปลงเพาะปลูก";
+    const address = placeDetail.querySelector("[data-place-detail-address]");
+    address.textContent = [plot.village, plot.area_rai != null ? `พื้นที่ ${Number(plot.area_rai).toLocaleString("th-TH", { maximumFractionDigits: 2 })} ไร่` : null].filter(Boolean).join(" · ");
+    address.hidden = !address.textContent;
+    const contact = placeDetail.querySelector("[data-place-detail-contact]");
+    contact.textContent = plot.crop ? `พืชรอบล่าสุด: ${plot.crop}` : "";
+    contact.hidden = !contact.textContent;
+    const link = placeDetail.querySelector("[data-place-detail-link]");
+    link.href = `/crop_plots?plot_id=${encodeURIComponent(plot.id)}`;
+    link.textContent = "ดูในทะเบียนเพาะปลูก";
+    link.removeAttribute("target");
+    link.hidden = false;
     placeDetail.hidden = false;
   };
   function updateIncidentStatusCounts() {
@@ -489,6 +538,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     syncCesiumIncidents();
     syncCesiumPointLayers();
+    syncCesiumCropImpact(latestCropImpactRows);
     return cesiumViewer;
   };
   const focusCesiumOnManagedArea = async () => {
@@ -565,6 +615,19 @@ document.addEventListener("DOMContentLoaded", () => {
     if (cesiumSelection) cesiumViewer.dataSources.remove(cesiumSelection, true);
     cesiumSelection = await Cesium.GeoJsonDataSource.load({ type: "Feature", properties: {}, geometry: geometryGeoJSON }, { clampToGround: true, stroke: Cesium.Color.fromCssColorString("#b96132"), fill: Cesium.Color.fromCssColorString("#b96132").withAlpha(0.28), strokeWidth: 4 });
     cesiumViewer.dataSources.add(cesiumSelection);
+  };
+  const syncCesiumCropImpact = async (plots) => {
+    if (!cesiumViewer || !window.Cesium) return;
+    if (cesiumCropImpact) cesiumViewer.dataSources.remove(cesiumCropImpact, true);
+    cesiumCropImpact = null;
+    const features = plots.filter((plot) => plot.geometry).map((plot) => ({ type: "Feature", geometry: plot.geometry, properties: { code: plot.code } }));
+    if (!features.length) return;
+    const Cesium = window.Cesium;
+    cesiumCropImpact = await Cesium.GeoJsonDataSource.load({ type: "FeatureCollection", features }, {
+      clampToGround: true, stroke: Cesium.Color.fromCssColorString("#e14b2d"),
+      fill: Cesium.Color.fromCssColorString("#e14b2d").withAlpha(.28), strokeWidth: 3
+    });
+    cesiumViewer.dataSources.add(cesiumCropImpact);
   };
   const formatArea = () => {
     if (!Number.isFinite(selectedAreaSqKm)) {
@@ -778,6 +841,43 @@ document.addEventListener("DOMContentLoaded", () => {
       page.querySelector("[data-result-population]").textContent = `${result.affected_people.toLocaleString()} คน`;
       page.querySelector("[data-result-households]").textContent = `${result.affected_households.toLocaleString()} ครัวเรือน`;
       page.querySelector("[data-result-villages]").textContent = `${result.affected_villages.toLocaleString()} หมู่บ้าน`;
+      const cropImpact = result.crop_impact;
+      if (cropImpact) {
+        latestCropImpactRows = cropImpact.plots;
+        syncCesiumCropImpact(latestCropImpactRows);
+        cropImpactSource.clear();
+        cropImpactSource.addFeatures(cropImpact.plots.filter((plot) => plot.geometry).map((plot) =>
+          new ol.format.GeoJSON().readFeature({ type: "Feature", geometry: plot.geometry, properties: { cropImpact: plot } }, { featureProjection: "EPSG:3857" })));
+        page.querySelector("[data-crop-impact-count]").textContent = `${cropImpact.plot_count.toLocaleString("th-TH")} แปลง`;
+        page.querySelector("[data-crop-impact-area]").textContent = `${Number(cropImpact.affected_area_rai).toLocaleString("th-TH", { maximumFractionDigits: 2 })} ไร่`;
+        page.querySelector("[data-crop-impact-value]").textContent = cropImpact.valued_plot_count
+          ? `${Number(cropImpact.estimated_full_loss_baht).toLocaleString("th-TH", { maximumFractionDigits: 2 })} บาท` : "ยังประเมินไม่ได้";
+        const agencyName = "สำนักงานเศรษฐกิจการเกษตร กระทรวงเกษตรและสหกรณ์";
+        const missingValuation = [...new Set(cropImpact.plots.flatMap((plot) => plot.missing_for_valuation || []))];
+        const priceIssues = [...new Set(cropImpact.plots.map((plot) => plot.price_unavailable_reason).filter(Boolean))];
+        page.querySelector("[data-crop-impact-coverage]").textContent = cropImpact.plot_count
+          ? `คำนวณมูลค่าได้ ${cropImpact.valued_plot_count}/${cropImpact.plot_count} แปลง${missingValuation.length ? ` · ข้อมูลที่ต้องเติม: ${missingValuation.join(" และ ")}` : ""}${priceIssues.length ? ` · ราคา API: ${priceIssues.join("; ")}` : ""}` : "ไม่พบแปลงเพาะปลูกในพื้นที่ที่เลือก";
+        page.querySelector("[data-crop-impact-list]").innerHTML = cropImpact.plots.length
+          ? cropImpact.plots.map((plot) => {
+            const area = Number(plot.area_rai).toLocaleString("th-TH", { maximumFractionDigits: 2 });
+            const valuation = plot.estimated_full_loss_baht != null
+              ? `${Number(plot.estimated_full_loss_baht).toLocaleString("th-TH", { maximumFractionDigits: 2 })} บาท` : "ยังไม่มีมูลค่า";
+            const activities = (plot.activities || []).map((activity) => {
+              const amount = activity.estimated_full_loss_baht != null
+                ? `${Number(activity.estimated_full_loss_baht).toLocaleString("th-TH", { maximumFractionDigits: 2 })} บาท` : "ยังประเมินไม่ได้";
+              const price = activity.price_source
+                ? `<small>ราคา ${Number(activity.price_baht_per_unit).toLocaleString("th-TH")} ${escapeHtml(activity.price_unit)}${activity.price_date ? ` · ${escapeHtml(activity.price_date)}` : ""} · ${activity.price_source === "ราคาที่เจ้าหน้าที่ระบุ" ? "ราคาที่เจ้าหน้าที่ระบุ" : escapeHtml(agencyName)}</small>${activity.matched_price_product ? `<small>รายการราคา: ${escapeHtml(activity.matched_price_product)}</small>` : ""}` : "";
+              const yieldInfo = activity.expected_yield != null
+                ? `<small>ผลผลิต ${Number(activity.expected_yield).toLocaleString("th-TH")} ${escapeHtml(activity.yield_unit)} ${escapeHtml(activity.yield_basis || "")}</small>` : "";
+              const missing = activity.missing_for_valuation?.length ? `<small>ต้องเติม: ${escapeHtml(activity.missing_for_valuation.join(" และ "))}</small>` : "";
+              const priceIssue = activity.price_unavailable_reason ? `<small>ราคาตลาด: ${escapeHtml(activity.price_unavailable_reason)}</small>` : "";
+              return `<div class="assessment-crop-activity"><div><strong>${escapeHtml(activity.activity_kind || activity.crop || "กิจกรรมไม่ระบุ")}</strong>${activity.crop && activity.crop !== activity.activity_kind ? `<small>สินค้า: ${escapeHtml(activity.crop)}</small>` : ""}${yieldInfo}${price}${priceIssue}${missing}</div><b>${amount}</b></div>`;
+            }).join("");
+            const note = (plot.activities || []).some(activity => activity.allocation_note) ? '<small class="assessment-crop-allocation">พื้นที่หรือจำนวนที่เสี่ยงเป็นการประมาณตามสัดส่วนพื้นที่แปลง</small>' : '';
+            return `<a href="/crop_plots?plot_id=${encodeURIComponent(plot.id)}" class="assessment-crop-plot"><div class="assessment-crop-plot-heading"><strong>${escapeHtml(plot.code)}</strong><b>${valuation}</b></div><p>พื้นที่แปลงซ้อนทับ ${area} ไร่</p>${activities}${note}</a>`;
+          }).join("")
+          : "<p>ไม่พบแปลงเพาะปลูกในพื้นที่ที่เลือก</p>";
+      }
       rulePicker.hidden = false;
       ruleSelect.innerHTML = result.available_rules.length
         ? `${result.selected_rule_id ? "" : '<option value="" selected>ไม่มีกฎผ่านเงื่อนไข — เลือกกฎเพื่อประเมินเอง</option>'}${result.available_rules.map((rule) => `<option value="${escapeHtml(rule.id)}" ${rule.id === result.selected_rule_id ? "selected" : ""}>${escapeHtml(rule.name)}${rule.matched ? "" : " (เงื่อนไขไม่ผ่าน)"}</option>`).join("")}`
@@ -963,7 +1063,7 @@ document.addEventListener("DOMContentLoaded", () => {
       page.querySelector("[data-assessment-hint]").textContent = error.message;
     }
   }));
-  const clearDisplayedResults = () => { if (cesiumViewer && cesiumSelection) { cesiumViewer.dataSources.remove(cesiumSelection, true); cesiumSelection = null; } selectedAreaSqKm = null; lastAssessmentGeometry = null; refreshPlaceLayerStyles(); renderAffectedPlaces(null); rulePicker.hidden = true; ruleSelect.innerHTML = '<option value="">ยังไม่มีกฎที่ผ่านเงื่อนไข</option>'; ruleSelect.disabled = true; page.querySelectorAll("[data-result-area],[data-result-population],[data-result-households],[data-result-villages]").forEach((element) => { element.textContent = "—"; }); page.querySelector("[data-resource-results]").innerHTML = "<p>ยังไม่มีผลการคำนวณ</p>"; const saveButton = page.querySelector("[data-save-button]"); const planSaveTrigger = page.querySelector("[data-open-plan-save]"); if (saveButton) saveButton.disabled = true; if (planSaveTrigger) planSaveTrigger.disabled = true; };
+  const clearDisplayedResults = () => { if (cesiumViewer && cesiumSelection) { cesiumViewer.dataSources.remove(cesiumSelection, true); cesiumSelection = null; } selectedAreaSqKm = null; lastAssessmentGeometry = null; cropImpactSource.clear(); latestCropImpactRows = []; syncCesiumCropImpact([]); refreshPlaceLayerStyles(); renderAffectedPlaces(null); page.querySelector("[data-crop-impact-count]").textContent = "—"; page.querySelector("[data-crop-impact-area]").textContent = "—"; page.querySelector("[data-crop-impact-value]").textContent = "—"; page.querySelector("[data-crop-impact-coverage]").textContent = "ต้องมีรอบปลูก ผลผลิตคาดการณ์ และราคา จึงจะตีมูลค่าได้"; page.querySelector("[data-crop-impact-list]").innerHTML = "<p>เลือกพื้นที่บนแผนที่เพื่อดูแปลงที่ได้รับผลกระทบ</p>"; rulePicker.hidden = true; ruleSelect.innerHTML = '<option value="">ยังไม่มีกฎที่ผ่านเงื่อนไข</option>'; ruleSelect.disabled = true; page.querySelectorAll("[data-result-area],[data-result-population],[data-result-households],[data-result-villages]").forEach((element) => { element.textContent = "—"; }); page.querySelector("[data-resource-results]").innerHTML = "<p>ยังไม่มีผลการคำนวณ</p>"; const saveButton = page.querySelector("[data-save-button]"); const planSaveTrigger = page.querySelector("[data-open-plan-save]"); if (saveButton) saveButton.disabled = true; if (planSaveTrigger) planSaveTrigger.disabled = true; };
   page.querySelector("[data-clear-area]").addEventListener("click", () => { selectionSource.clear(); lastAnalysisGeometry = null; areaAnchor = null; areaLine = null; page.querySelector("[data-area-status]").textContent = ""; page.querySelector("[data-clear-area]").disabled = true; clearDisplayedResults(); });
   page.querySelector("[data-clear-simulation]").addEventListener("click", () => { simulationPointSource.clear(); simulationGridSource.clear(); simulationOrigin = null; lastSimulationGeometry = null; simulationRunId += 1; page.querySelector("[data-simulation-grid-legend]").hidden = true; page.querySelector("[data-clear-simulation]").disabled = true; clearDisplayedResults(); page.querySelector("[data-assessment-hint]").textContent = "กำหนดค่าจำลองแล้วกดปักจุดบนแผนที่"; });
   page.querySelector("[data-clear-area]").addEventListener("click", () => { areaPolygon = null; refreshPlaceLayerStyles(); updateCesiumPlaceEmphasis(); });
@@ -979,6 +1079,27 @@ document.addEventListener("DOMContentLoaded", () => {
   const layerPanel = layerMenu?.querySelector("[data-layer-panel]");
   const layerButton = layerMenu?.querySelector("[data-layer-panel-toggle]");
   const layerCount = layerMenu?.querySelector("[data-layer-count]");
+  const layerChoiceKey = (input) => {
+    if (input.dataset.layerToggle) return `layer:${input.dataset.layerToggle}`;
+    if (input.dataset.cityDatasetToggle) return `dataset:${input.dataset.cityDatasetToggle}`;
+    if (input.dataset.cityIncidentStatus) return `incident-status:${input.dataset.cityIncidentStatus}`;
+    if (input.dataset.cityIncidentToggle) return `incident-source:${input.dataset.cityIncidentToggle}`;
+    return null;
+  };
+  if (isCityMap && !isPlanningMode) {
+    layerPanel?.addEventListener("change", (event) => {
+      if (!event.isTrusted || !event.target.matches('input[type="checkbox"]')) return;
+      const key = layerChoiceKey(event.target);
+      if (!key) return;
+      const enabled = event.target.checked;
+      fetch("/map_layer_preference", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]')?.content || "" },
+        body: JSON.stringify({ key, enabled })
+      }).then((response) => { if (!response.ok) throw new Error(response.status); })
+        .catch((error) => console.warn("Unable to save map layer preference", error));
+    });
+  }
   const layerStorageKey = "smart-tambon:city-map-layer-panel";
   const setLayerPanel = (open, remember = true) => {
     if (!layerPanel) return;
@@ -1002,7 +1123,7 @@ document.addEventListener("DOMContentLoaded", () => {
   setTimeout(() => page.querySelectorAll("[data-layer-toggle]").forEach((input) => { if (!input.checked) input.dispatchEvent(new Event("change")); }));
   if (window.SMART_TAMBON_MAP_DEFAULTS?.basemap === "satellite") setTimeout(() => page.querySelector('[data-basemap="satellite"]')?.click());
   page.querySelectorAll("[data-layer-toggle]").forEach((input) => input.addEventListener("change", () => {
-    ({ boundary: boundaryLayer, "village-boundaries": villageBoundaryLayer, places: placesLayer, water: waterLayer, hotspots: hotspotLayer, cctv: cctvLayer, activities: activityLayer }[input.dataset.layerToggle]).setVisible(input.checked);
+    ({ boundary: boundaryLayer, "village-boundaries": villageBoundaryLayer, places: placesLayer, water: waterLayer, "crop-plots": cropPlotLayer, hotspots: hotspotLayer, cctv: cctvLayer, activities: activityLayer }[input.dataset.layerToggle]).setVisible(input.checked);
     if (input.checked) ensureLayerData(input.dataset.layerToggle);
     if (input.dataset.layerToggle === "hotspots" && !input.checked) hotspotPopup.setPosition(undefined);
     if (input.dataset.layerToggle === "boundary" && cesiumBoundary) cesiumBoundary.show = input.checked;
@@ -1091,6 +1212,21 @@ document.addEventListener("DOMContentLoaded", () => {
     feature.set("activity", activity);
     activitySource.addFeature(feature);
   })).catch((error) => console.warn("Unable to load activities", error));
+  lazyLayerLoaders["crop-plots"] = () => fetch("/api/crop_plots", { headers: { Accept: "application/json" } })
+    .then((response) => { if (!response.ok) throw new Error(response.status); return response.json(); })
+    .then((payload) => {
+      const features = new ol.format.GeoJSON().readFeatures(payload, { featureProjection: "EPSG:3857" });
+      features.forEach((feature) => feature.set("cropPlot", feature.getProperties()));
+      cropPlotSource.clear();
+      cropPlotSource.addFeatures(features);
+      const count = page.querySelector("[data-crop-plot-layer-count]");
+      if (count) count.textContent = `(${features.length.toLocaleString("th-TH")})`;
+    }).catch((error) => {
+      loadedLayers.delete("crop-plots");
+      const count = page.querySelector("[data-crop-plot-layer-count]");
+      if (count) count.textContent = "โหลดไม่สำเร็จ";
+      console.warn("Unable to load crop plots", error);
+    });
   lazyLayerLoaders.cctv = () => fetch("/api/cctv_cameras", { headers: { Accept: "application/json" } }).then((response) => response.ok ? response.json() : []).then((cameras) => {
     cameras.filter((camera) => Number.isFinite(Number(camera.longitude)) && Number.isFinite(Number(camera.latitude))).forEach((camera) => {
       const feature = new ol.Feature(new ol.geom.Point(ol.proj.fromLonLat([Number(camera.longitude), Number(camera.latitude)])));
@@ -1152,6 +1288,10 @@ document.addEventListener("DOMContentLoaded", () => {
     if (cctvFeature) { showCctvDetail(cctvFeature.get("cctvCamera")); return; }
     const activityFeature = map.forEachFeatureAtPixel(event.pixel, (candidate) => candidate.get("activity") ? candidate : null);
     if (activityFeature) { showActivityDetail(activityFeature.get("activity")); return; }
+    const cropPlotFeature = map.forEachFeatureAtPixel(event.pixel, (candidate) => candidate.get("cropPlot") ? candidate : null);
+    if (cropPlotFeature) { showCropPlotDetail(cropPlotFeature.get("cropPlot")); return; }
+    const cropImpactFeature = map.forEachFeatureAtPixel(event.pixel, (candidate) => candidate.get("cropImpact") ? candidate : null);
+    if (cropImpactFeature) { showCropPlotDetail(cropImpactFeature.get("cropImpact")); return; }
     const datasetFeature = map.forEachFeatureAtPixel(event.pixel, (candidate) => candidate.get("importedDataset") ? candidate : null);
     if (datasetFeature) { showImportedDatasetDetail(datasetFeature.get("importedDataset")); return; }
     const placeFeature = map.forEachFeatureAtPixel(event.pixel, (candidate, layer) => layer === placesLayer ? candidate : null);
@@ -1311,7 +1451,7 @@ document.addEventListener("DOMContentLoaded", () => {
     loadImportedDatasets();
     loadSavedImportantPlaces();
     ["government", "education", "health", "culture", "tourism", "transport", "service", "emergency"].forEach((category, index) => window.setTimeout(() => loadAssessmentPlaces(category), 150 + index * 180));
-    ["activities", "cctv", "hotspots", "water"].forEach((key) => { if (layerToggledOn(key)) ensureLayerData(key); });
+    ["activities", "cctv", "hotspots", "water", "crop-plots"].forEach((key) => { if (layerToggledOn(key)) ensureLayerData(key); });
   };
   assessmentBoundaryReady.finally(startDeferredLoads);
   map.once("rendercomplete", startDeferredLoads);
